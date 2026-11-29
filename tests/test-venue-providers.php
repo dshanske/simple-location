@@ -71,7 +71,7 @@ class VenueProvidersTest extends WP_UnitTestCase {
 	 */
 	public function test_providers_registered() {
 		$providers = Loc_Config::venue_providers();
-		foreach ( array( 'google', 'locationiq', 'nominatim', 'overpass', 'geoapify', 'here', 'tomtom', 'pelias', 'stadia', 'foursquare' ) as $slug ) {
+		foreach ( array( 'google', 'locationiq', 'nominatim', 'overpass', 'geoapify', 'here', 'tomtom', 'pelias', 'stadia', 'foursquare', 'thereabouts' ) as $slug ) {
 			$this->assertArrayHasKey( $slug, $providers );
 			$this->assertNotEmpty( $providers[ $slug ]['name'], $slug );
 			$this->assertNotEmpty( $providers[ $slug ]['url'], $slug );
@@ -1303,5 +1303,155 @@ class VenueProvidersTest extends WP_UnitTestCase {
 		$searching->set_filter( 'coffee' );
 		$this->assertSame( array( 'Coffee House', 'Bakery' ), wp_list_pluck( $searching->nearby()['items'], 'name' ) );
 		Venue_Provider_Sloc_Test::reset();
+	}
+
+	/**
+	 * A Thereabouts server's ranked places become venues in its order, with OpenStreetMap identifiers as the other
+	 * OpenStreetMap providers write them, the region code, the site's language and the credit (#881).
+	 */
+	public function test_thereabouts() {
+		update_option( 'sloc_thereabouts_url', 'https://venues.example.com/' );
+		$fixture = $this->fixture( 'venue/thereabouts-nearby.json' );
+		$this->mock_http( array( 'venues.example.com/v1/nearby' => array( 'body' => $fixture ) ) );
+		$provider = $this->provider( 'Venue_Provider_Thereabouts', array( 'api' => 'KEY' ) );
+		$items    = $provider->nearby()['items'];
+
+		$request = $this->last_request();
+		$this->assertSame( 'https://venues.example.com/v1/nearby', $request['base'] );
+		$this->assertEquals( self::LAT, $request['query']['lat'] );
+		$this->assertEquals( self::LNG, $request['query']['lon'] );
+		$this->assertSame( (string) Venue_Provider::DEFAULT_RADIUS, $request['query']['radius'] );
+		$this->assertSame( (string) Venue_Provider::DEFAULT_LIMIT, $request['query']['limit'] );
+		$this->assertSame( get_bloginfo( 'language' ), $request['query']['lang'] );
+		$this->assertArrayNotHasKey( 'q', $request['query'] );
+		$this->assertSame( 'Bearer KEY', $request['args']['headers']['Authorization'] );
+		$this->assertStringNotContainsString( 'KEY', $request['url'], 'The key stays out of the URL.' );
+
+		$this->assertSame( array( 'City Hall Compass', 'Philadelphia City Hall', 'Penn Square', 'Philadelphia Civil Court' ), wp_list_pluck( $items, 'name' ), 'The server\'s order; a place without a name is left out.' );
+		$hall = $items[1];
+		$this->assertPhiladelphia( $hall );
+		$this->assertEasternTime( $hall );
+		$this->assertSame( 'thereabouts', $hall['provider'] );
+		$this->assertSame( '1 Penn Square', $hall['street-address'] );
+		$this->assertSame( 'https://www.openstreetmap.org/relation/4720912', $hall['uid'] );
+		$this->assertSame( 'https://www.openstreetmap.org/relation/21450350', $hall['parent'] );
+		$this->assertSame( array( 'overture:0a1b2c3d-0000-4000-8000-000000000001' ), $hall['aliases'] );
+		$this->assertSame( 'townhall', $hall['category'] );
+		$this->assertSame( 'government', $hall['venue-category'] );
+		$this->assertSame( 'Q1138183', $hall['wikidata'] );
+		$this->assertSame( 'Mo-Fr 09:30-16:15', $hall['opening-hours'] );
+		$this->assertFalse( $hall['inside'] );
+		$this->assertSame( $fixture['attribution'], $hall['attribution'] );
+		$this->assertArrayNotHasKey( 'names', $hall, 'Names by language are left to the address finisher.' );
+
+		// An ISO 3166-2 region becomes the region code, and the region name follows from it.
+		$this->assertSame( 'US-PA', $fixture['items'][0]['region'] );
+		$this->assertPhiladelphia( $items[0] );
+		$this->assertTrue( $items[0]['inside'] );
+		$this->assertSame( 'Philadelphia', $items[3]['locality'] );
+		$this->assertSame( 'PA', $items[3]['region-code'] );
+		$this->assertStringStartsWith( 'overture:', $items[3]['uid'] );
+		$this->assertSame( 'outdoors', $items[2]['venue-category'] );
+		$this->assertArrayNotHasKey( 'street-address', $items[2] );
+
+		$this->assertSame( Venue_Provider::STORAGE_FULL, $provider->storage() );
+		$this->assertSame( Venue_Provider::CACHE_TIME, $provider->cache_time() );
+
+		// The filter is searched for on the server, and the limit is at most the server's.
+		$provider = $this->provider( 'Venue_Provider_Thereabouts', array( 'api' => '' ) );
+		$provider->set_filter( 'city hall' );
+		$provider->set_limit( 50 );
+		$provider->reverse_lookup();
+		$request = $this->last_request();
+		$this->assertSame( 'city hall', $request['query']['q'] );
+		$this->assertSame( '50', $request['query']['limit'] );
+		$this->assertArrayNotHasKey( 'Authorization', $request['args']['headers'], 'No key unless one is set.' );
+
+		Venue_Provider_Thereabouts::init();
+		$this->assertArrayHasKey( 'sloc_thereabouts_url', get_registered_settings() );
+		$this->assertArrayHasKey( 'sloc_thereabouts_api', get_registered_settings() );
+	}
+
+	/**
+	 * Thereabouts needs a server, and passes on a refused key or a limit, so the venue chain moves on (#881).
+	 */
+	public function test_thereabouts_errors() {
+		delete_option( 'sloc_thereabouts_url' );
+		$this->assertSame( 'missing_thereabouts_url', $this->provider( 'Venue_Provider_Thereabouts' )->reverse_lookup()->get_error_code() );
+		update_option( 'sloc_thereabouts_url', 'not a url' );
+		$this->assertSame( 'missing_thereabouts_url', $this->provider( 'Venue_Provider_Thereabouts' )->reverse_lookup()->get_error_code() );
+
+		update_option( 'sloc_thereabouts_url', 'http://localhost:3040' );
+		foreach ( array( 401, 429 ) as $code ) {
+			$this->mock_http(
+				array(
+					'localhost:3040' => array(
+						'code' => $code,
+						'body' => array( 'error' => 'no' ),
+					),
+				)
+			);
+			$error = $this->provider( 'Venue_Provider_Thereabouts', array( 'api' => 'KEY' ) )->reverse_lookup();
+			$this->assertWPError( $error );
+			$this->assertSame( $code, $error->get_error_data()['status'] );
+		}
+
+		$this->mock_http( array( 'localhost:3040' => array( 'body' => array( 'items' => 'nonsense' ) ) ) );
+		$this->assertSame( array( 'items' => array() ), $this->provider( 'Venue_Provider_Thereabouts' )->reverse_lookup() );
+	}
+
+	/**
+	 * Thereabouts identifiers and regions are written as the other providers write them (#881).
+	 */
+	public function test_thereabouts_parts() {
+		$this->assertSame( 'https://www.openstreetmap.org/node/42', Venue_Provider_Thereabouts::venue_uid( 'osm:node/42' ) );
+		$this->assertSame( 'overture:abc-123', Venue_Provider_Thereabouts::venue_uid( 'overture:abc-123' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::venue_uid( 'osm:node/x' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::venue_uid( '<script>' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::venue_uid( array() ) );
+
+		$this->assertSame( 'https://venues.example.com', Venue_Provider_Thereabouts::sanitize_url( ' https://venues.example.com/ ' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::sanitize_url( 'ftp://venues.example.com' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::sanitize_url( null ) );
+
+		$region = new ReflectionMethod( 'Venue_Provider_Thereabouts', 'region' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$region->setAccessible( true );
+		}
+		$cases = array(
+			array( array( 'region' => 'US-PA' ), 'US', null, 'PA' ),
+			array( array( 'region-code' => 'US-NY' ), 'US', null, 'NY' ),
+			array(
+				array(
+					'region'      => 'PA',
+					'region-code' => 'PA',
+				),
+				'US',
+				null,
+				'PA',
+			),
+			array(
+				array(
+					'region'      => 'Bavaria',
+					'region-code' => 'BY',
+				),
+				'DE',
+				'Bavaria',
+				'BY',
+			),
+			array( array( 'region' => 'Sofia City' ), 'BG', 'Sofia City', null ),
+			array( array( 'region' => 'US-PA' ), '', 'US-PA', null ),
+			array( array( 'region' => 7 ), 'US', null, null ),
+		);
+		foreach ( $cases as $case ) {
+			$this->assertSame(
+				array(
+					'region'      => $case[2],
+					'region-code' => $case[3],
+				),
+				$region->invoke( null, $case[0], $case[1] ),
+				wp_json_encode( $case[0] )
+			);
+		}
 	}
 }
