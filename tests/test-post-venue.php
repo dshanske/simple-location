@@ -9,6 +9,7 @@
  * Venue tests.
  */
 class PostVenueTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Start logged out, with a public default visibility.
@@ -370,8 +371,8 @@ class PostVenueTest extends WP_UnitTestCase {
 		$output                 = $this->capture( array( 'Post_Venue', 'venue_types_dropdown' ), 'venue', 'top' );
 		unset( $_REQUEST['venue_type'] );
 		$this->assertStringStartsWith( '<select', $output );
-		$this->assertMatchesRegularExpression( '#<option value="park" selected(=["\']selected["\'])?>Park</option>#', $output );
-		$this->assertSame( 1, substr_count( $output, ' selected' ) );
+		$this->assertOptionSelected( $output, 'park', 'Park' );
+		$this->assertSelectedCount( 1, $output );
 	}
 
 	/**
@@ -408,7 +409,7 @@ class PostVenueTest extends WP_UnitTestCase {
 		$select   = Post_Venue::nearby_select( 40.7128, -74.006, $venue_id, false );
 		$this->assertStringContainsString( '<select name="venue_id" id="venue_id">', $select );
 		$this->assertStringContainsString( '<option value="0" >None</option>', $select );
-		$this->assertMatchesRegularExpression( '/value="' . $venue_id . '"\s+selected/', $select );
+		$this->assertOptionSelected( $select, $venue_id );
 		$this->assertStringContainsString( '>Corner Cafe</option>', $select );
 
 		$this->assertSame( $select, $this->capture( array( 'Post_Venue', 'nearby_select' ), 40.7128, -74.006, $venue_id ) );

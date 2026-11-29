@@ -12,6 +12,7 @@
  * Polyfill tests.
  */
 class CompatFunctionsTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Messages caught by the error handler.
@@ -56,7 +57,8 @@ class CompatFunctionsTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array(
-				array( E_USER_NOTICE, 'my_function(): A <code>value</code> xis wrong.' ),
+				// The legacy wp_kses() keeps the text of the removed script; WordPress 7.2's drops it (#884).
+				array( E_USER_NOTICE, 'my_function(): A <code>value</code> ' . ( self::kses_keeps_removed_text() ? 'x' : '' ) . 'is wrong.' ),
 				array( E_USER_WARNING, 'No function.' ),
 			),
 			$this->errors

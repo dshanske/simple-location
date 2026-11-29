@@ -14,6 +14,7 @@
  * Geo_Base tests.
  */
 class GeoBaseTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Users by role.
@@ -245,7 +246,7 @@ class GeoBaseTest extends WP_UnitTestCase {
 	public function test_geo_public_user() {
 		$output = $this->capture( array( 'Geo_Base', 'geo_public_user' ), 'protected' );
 		$this->assertStringContainsString( 'name="geo_public"', $output );
-		$this->assertMatchesRegularExpression( '/value="protected"\s+selected/', $output );
+		$this->assertOptionSelected( $output, 'protected' );
 	}
 
 	/**
@@ -542,14 +543,14 @@ class GeoBaseTest extends WP_UnitTestCase {
 
 		$options = Geo_Base::geo_public_select( 'public' );
 		$this->assertSame( 3, substr_count( $options, '<option' ) );
-		$this->assertMatchesRegularExpression( '/value="public"\s+selected/', $options );
+		$this->assertOptionSelected( $options, 'public' );
 		$echoed = $this->capture( array( 'Geo_Base', 'geo_public_select' ), 'public', true );
 		$this->assertSame( 3, substr_count( $echoed, '<option' ) );
-		$this->assertMatchesRegularExpression( '/value="public"\s+selected/', $echoed );
+		$this->assertOptionSelected( $echoed, 'public' );
 
 		$options = Geo_Base::geo_public_select( 'inherit', false, Geo_Base::geo_public() + array( 'inherit' => 'Inherit' ) );
 		$this->assertSame( 4, substr_count( $options, '<option' ) );
-		$this->assertMatchesRegularExpression( '/value="inherit"\s+selected/', $options );
+		$this->assertOptionSelected( $options, 'inherit' );
 	}
 
 	/**
@@ -589,9 +590,9 @@ class GeoBaseTest extends WP_UnitTestCase {
 	public function test_geo_dropdowns_selected() {
 		$_REQUEST['geo'] = 'public';
 		foreach ( array( $this->capture( array( 'Geo_Base', 'geo_posts_dropdown' ), 'post', 'top' ), $this->capture( array( 'Geo_Base', 'geo_comments_dropdown' ) ) ) as $output ) {
-			$this->assertMatchesRegularExpression( "/<option value=\"public\"\s+selected(=['\"]selected['\"])?>/", $output );
+			$this->assertOptionSelected( $output, 'public' );
 			$this->assertStringNotContainsString( '</option> selected', $output );
-			$this->assertSame( 1, substr_count( $output, ' selected' ), 'Only one option is selected.' );
+			$this->assertSelectedCount( 1, $output, 'Only one option is selected.' );
 		}
 		unset( $_REQUEST['geo'] );
 	}

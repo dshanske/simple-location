@@ -11,6 +11,7 @@
  * Meteocons tests.
  */
 class MeteoconsTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Clean up.
@@ -106,9 +107,8 @@ class MeteoconsTest extends WP_UnitTestCase {
 	 */
 	public function test_icons_pass_kses() {
 		foreach ( glob( $this->dir() . 'svgs/meteocons/*.svg' ) as $file ) {
-			$svg  = trim( file_get_contents( $file ) );
-			$norm = fn( $markup ) => strtolower( preg_replace( '/\s*\/>/', '/>', str_replace( "'", '"', $markup ) ) );
-			$this->assertSame( $norm( $svg ), $norm( wp_kses( $svg, Simple_Location_Plugin::kses_clean() ) ), basename( $file ) );
+			$svg = trim( file_get_contents( $file ) );
+			$this->assertSameHtml( strtolower( $svg ), strtolower( wp_kses( $svg, Simple_Location_Plugin::kses_clean() ) ), basename( $file ) );
 		}
 	}
 

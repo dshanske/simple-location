@@ -12,6 +12,7 @@
  */
 class MapProvidersTest extends WP_UnitTestCase {
 	use Sloc_Http_Mock;
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Philadelphia City Hall.
@@ -2041,8 +2042,7 @@ class MapProvidersTest extends WP_UnitTestCase {
 		ob_start();
 		Map_Provider_StaticMap::style_field( $args );
 		$html = ob_get_clean();
-		// How the selected attribute is written depends on the WordPress or ClassicPress version.
-		$this->assertMatchesRegularExpression( '#<option value="esri/topo" selected(=["\']selected["\'])?>Esri: World Topographic Map</option>#', $html );
+		$this->assertOptionSelected( $html, 'esri/topo', 'Esri: World Topographic Map' );
 		$this->assertStringNotContainsString( 'description', $html );
 		$this->assertCount( 2, $this->http_requests );
 
@@ -2730,7 +2730,7 @@ class MapProvidersTest extends WP_UnitTestCase {
 		ob_start();
 		call_user_func( $field['callback'], $field['args'] );
 		$html = ob_get_clean();
-		$this->assertMatchesRegularExpression( '#<option value="' . $other . '"\s+selected#', $html );
+		$this->assertOptionSelected( $html, $other );
 	}
 
 	/**

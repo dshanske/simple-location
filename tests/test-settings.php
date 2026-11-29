@@ -11,6 +11,7 @@
  */
 class SettingsTest extends WP_UnitTestCase {
 	use Sloc_Http_Mock;
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Loads the admin functions the settings page uses.
@@ -227,8 +228,9 @@ class SettingsTest extends WP_UnitTestCase {
 			$this->assertArrayHasKey( $tag, $allowed, $tag );
 		}
 		$html = '<span class="x" aria-hidden="true"><svg viewbox="0 0 30 30"><path d="M1,1" /></svg></span><time datetime="2025-07-01">July</time><script>alert(1)</script><img src="https://example.com/m.png" srcset="a 1x" onerror="x" />';
-		$this->assertSame(
-			'<span class="x" aria-hidden="true"><svg viewbox="0 0 30 30"><path d="M1,1" /></svg></span><time datetime="2025-07-01">July</time>alert(1)<img src="https://example.com/m.png" srcset="a 1x" />',
+		// The legacy wp_kses() keeps the text of the removed script; WordPress 7.2's drops it (#884).
+		$this->assertSameHtml(
+			'<span class="x" aria-hidden="true"><svg viewbox="0 0 30 30"><path d="M1,1" /></svg></span><time datetime="2025-07-01">July</time>' . ( self::kses_keeps_removed_text() ? 'alert(1)' : '' ) . '<img src="https://example.com/m.png" srcset="a 1x" />',
 			wp_kses( $html, $allowed )
 		);
 	}
@@ -341,7 +343,7 @@ class SettingsTest extends WP_UnitTestCase {
 
 		Loc_Config::admin_init();
 		$html = $this->capture( array( 'Loc_Config', 'simloc_options' ) );
-		$this->assertMatchesRegularExpression( "/<option value=\"1\.77777777778\"\s+selected(=['\"]selected['\"])?>/", $html );
+		$this->assertOptionSelected( $html, '1.77777777778' );
 	}
 
 	/**
@@ -510,7 +512,7 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'data-lpignore="true"', $html );
 
 		update_option( 'sloc_test_option', '<b>bold</b><script>x</script>' );
-		$this->assertSame( '<textarea name="sloc_test_option" class="regular-text"><b>bold</b>x</textarea>', $this->capture( array( 'Loc_Config', 'textarea_callback' ), array( 'label_for' => 'sloc_test_option' ) ) );
+		$this->assertSame( '<textarea name="sloc_test_option" class="regular-text"><b>bold</b>' . ( self::kses_keeps_removed_text() ? 'x' : '' ) . '</textarea>', $this->capture( array( 'Loc_Config', 'textarea_callback' ), array( 'label_for' => 'sloc_test_option' ) ) );
 	}
 
 	/**
@@ -527,7 +529,7 @@ class SettingsTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertMatchesRegularExpression( '/^<select name="sloc_map_provider"><option value="none"\s*>None<\/option>/', $html );
-		$this->assertMatchesRegularExpression( '/<option value="google"\s+selected/', $html );
+		$this->assertOptionSelected( $html, 'google' );
 		$this->assertStringContainsString( '<p class="description">Pick one</p>', $html );
 		$this->assertStringContainsString( '<a href="https://developers.google.com/maps/">Google Maps</a>', $html );
 
@@ -539,7 +541,7 @@ class SettingsTest extends WP_UnitTestCase {
 				'providers' => array( 'HTML5' => 'Browser' ),
 			)
 		);
-		$this->assertMatchesRegularExpression( '/<option value="HTML5"[^>]*>Browser<\/option>/', $html );
+		$this->assertOptionSelected( $html, 'HTML5', 'Browser', 'The only provider is chosen.' );
 	}
 
 	/**
@@ -575,14 +577,14 @@ class SettingsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<select name="geo_public">', $html );
 		$this->assertMatchesRegularExpression( '/<option value="0"\s*>Private<\/option>/', $html );
 		$this->assertMatchesRegularExpression( '/<option value="1"\s*>Public<\/option>/', $html );
-		$this->assertMatchesRegularExpression( '/<option value="2"\s+selected(=["\']selected["\'])?>Protected<\/option>/', $html );
+		$this->assertOptionSelected( $html, '2', 'Protected' );
 		$this->assertStringNotContainsString( 'None', $html );
 
 		// A name saved by the old form selects the matching number.
 		remove_all_filters( 'sanitize_option_geo_public' );
 		update_option( 'geo_public', 'public' );
 		$html = $this->capture( array( 'Loc_Config', 'visibility_callback' ), array( 'label_for' => 'geo_public' ) );
-		$this->assertMatchesRegularExpression( '/<option value="1"\s+selected(=["\']selected["\'])?>Public<\/option>/', $html );
+		$this->assertOptionSelected( $html, '1', 'Public' );
 	}
 
 	/**
@@ -608,12 +610,12 @@ class SettingsTest extends WP_UnitTestCase {
 	public function test_select_callbacks() {
 		update_option( 'sloc_measurements', 'imperial' );
 		$html = $this->capture( array( 'Loc_Config', 'measure_callback' ), array() );
-		$this->assertMatchesRegularExpression( '/<option value="imperial"\s+selected/', $html );
+		$this->assertOptionSelected( $html, 'imperial' );
 		$this->assertStringContainsString( '<option value="si"', $html );
 
 		update_option( 'sloc_country', 'CA' );
 		$html = $this->capture( array( 'Loc_Config', 'country_callback' ), array( 'label_for' => 'sloc_country' ) );
-		$this->assertMatchesRegularExpression( '/<option value="CA"\s+selected/', $html );
+		$this->assertOptionSelected( $html, 'CA' );
 		$this->assertStringContainsString( 'Canada</option>', $html );
 		$this->assertStringContainsString( '<option value="US"', $html );
 
@@ -625,7 +627,7 @@ class SettingsTest extends WP_UnitTestCase {
 				'provider'  => new Map_Provider_Google(),
 			)
 		);
-		$this->assertMatchesRegularExpression( '/<option value="terrain"\s+selected/', $html );
+		$this->assertOptionSelected( $html, 'terrain' );
 
 		update_option( 'sloc_zoom', 16 );
 		$html = $this->capture(
@@ -635,7 +637,7 @@ class SettingsTest extends WP_UnitTestCase {
 				'list'      => Loc_Config::get_zoom_levels(),
 			)
 		);
-		$this->assertMatchesRegularExpression( '/<option value="16"\s+selected(=["\']selected["\'])?>Street<\/option>/', $html );
+		$this->assertOptionSelected( $html, '16', 'Street' );
 
 		$html = $this->capture(
 			array( 'Loc_Config', 'values_callback' ),
@@ -656,7 +658,7 @@ class SettingsTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertMatchesRegularExpression( '/^<select name="pick"><option value="a"\s*>A &amp; a<\/option>/', $html );
-		$this->assertMatchesRegularExpression( '/<option value="b"\s+selected(=["\']selected["\'])?>B<\/option>/', $html );
+		$this->assertOptionSelected( $html, 'b', 'B' );
 	}
 
 	/**

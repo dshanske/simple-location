@@ -9,6 +9,7 @@
  * Location taxonomy tests.
  */
 class LocationTaxonomyTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Sample address with every level.
@@ -863,7 +864,7 @@ class LocationTaxonomyTest extends WP_UnitTestCase {
 		Location_Taxonomy::location_dropdown( 'post', 'top' );
 		$output = ob_get_clean();
 		$this->assertMatchesRegularExpression( '/name=[\'"]location[\'"]/', $output );
-		$this->assertMatchesRegularExpression( '/value="philadelphia"\s+selected/', $output );
+		$this->assertOptionSelected( $output, 'philadelphia' );
 
 		ob_start();
 		Location_Taxonomy::location_dropdown( 'wp_block', 'top' );
@@ -888,7 +889,7 @@ class LocationTaxonomyTest extends WP_UnitTestCase {
 		Location_Taxonomy::taxonomy_select_meta_box( $post, $box );
 		$output = ob_get_clean();
 		$this->assertMatchesRegularExpression( '/name=[\'"]tax_input\[location\]\[\][\'"]/', $output );
-		$this->assertMatchesRegularExpression( '/value="' . $terms['locality'] . '"\s+selected/', $output );
+		$this->assertOptionSelected( $output, $terms['locality'] );
 	}
 
 	/**
@@ -899,7 +900,7 @@ class LocationTaxonomyTest extends WP_UnitTestCase {
 		Location_Taxonomy::region_select( 'PA', 'us' );
 		$output = ob_get_clean();
 		$this->assertStringContainsString( '<select name="region" id="region">', $output );
-		$this->assertMatchesRegularExpression( '/<option value="PA"\s+selected/', $output );
+		$this->assertOptionSelected( $output, 'PA' );
 
 		ob_start();
 		Location_Taxonomy::region_select( 'XX', 'US' );
