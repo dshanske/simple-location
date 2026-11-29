@@ -125,11 +125,12 @@ class AddressFinisherTest extends WP_UnitTestCase {
 			array(
 				'country-name' => 'ישראל',
 				'region'       => 'מחוז הדרום',
+				'locality'     => 'אילת',
 			),
 			$addr['local']
 		);
-		$this->assertSame( 'אילת', $addr['locality'], 'Towns stay as the provider gave them.' );
-		$this->assertSame( 'הצדף 12, אילת, Southern District, IL', $addr['display-name'] );
+		$this->assertSame( 'Eilat', $addr['locality'], 'Towns in the site language too (#869).' );
+		$this->assertSame( 'הצדף 12, Eilat, Southern District, IL', $addr['display-name'] );
 
 		// Another language.
 		add_filter( 'sloc_address_language', fn() => 'fr' );
@@ -237,6 +238,24 @@ class AddressFinisherTest extends WP_UnitTestCase {
 		$this->assertSame( 'Бургас', get_term_meta( $region->term_id, 'local_name', true ) );
 		$this->assertSame( 'Bulgaria', $country->name );
 		$this->assertSame( 'България', get_term_meta( $country->term_id, 'local_name', true ) );
+		// The town too (#869), matched later by either name.
+		$this->assertSame( 'Burgas', get_term( $term )->name );
+		$this->assertSame( 'Бургас', get_term_meta( $term, 'local_name', true ) );
+		$this->assertEqualSets( array( 'Burgas', 'Бургас' ), get_term_meta( $term, 'locality', false ) );
+		$this->assertSame( $term, Location_Taxonomy::get_location( $addr, true ) );
+		$this->assertSame(
+			$term,
+			Location_Taxonomy::get_location(
+				array(
+					'locality'     => 'Бургас',
+					'region'       => 'Burgas Province',
+					'region-code'  => '02',
+					'country-code' => 'BG',
+				),
+				true
+			),
+			'A locality made before, from its local name, is found by it.'
+		);
 
 		$normal = Location_Taxonomy::normalize_address(
 			array(
@@ -245,5 +264,42 @@ class AddressFinisherTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'BY', $normal['region-code'] );
+	}
+
+	/**
+	 * A locality not written in Latin letters gets its English name from the bundled place names; one in Latin
+	 * letters, one the data doesn't have, and other site languages stay as given (#869).
+	 */
+	public function test_locality_names() {
+		$this->assertSame( 'Sofia', Sloc_Address_Format::locality_name( 'BG', 'София' ) );
+		$this->assertSame( 'Tel Aviv', Sloc_Address_Format::locality_name( 'IL', 'תל־אביב–יפו' ), 'As Traccar Geocoder writes it, with a maqaf and an en dash.' );
+		$this->assertSame( 'Moscow', Sloc_Address_Format::locality_name( 'ru', 'Москва' ) );
+		$this->assertNull( Sloc_Address_Format::locality_name( 'DE', 'München' ), 'Latin letters stay.' );
+		$this->assertNull( Sloc_Address_Format::locality_name( 'BG', 'Несъществуващо' ) );
+		$this->assertNull( Sloc_Address_Format::locality_name( 'BG', 'София', 'fr' ), 'Only English is bundled.' );
+		$this->assertNull( Sloc_Address_Format::locality_name( 'XX', 'София' ) );
+		$this->assertNull( Sloc_Address_Format::locality_name( 'BG', '' ) );
+
+		$filter = fn( $found, $name, $country, $language ) => 'fr' === $language && 'BG' === $country ? 'Sofia (fr)' : $found;
+		add_filter( 'sloc_locality_name', $filter, 10, 4 );
+		$this->assertSame( 'Sofia (fr)', Sloc_Address_Format::locality_name( 'BG', 'София', 'fr' ) );
+		remove_filter( 'sloc_locality_name', $filter, 10 );
+
+		$addr = Sloc_Address_Finisher::finish(
+			array(
+				'locality'     => 'София',
+				'country-code' => 'BG',
+			)
+		);
+		$this->assertSame( 'Sofia', $addr['locality'] );
+		$this->assertSame( 'София', $addr['local']['locality'] );
+	}
+
+	/**
+	 * Name keys ignore case, dashes and spacing (#869).
+	 */
+	public function test_name_key() {
+		$this->assertSame( 'תל אביב יפו', Sloc_Offline_Geo::name_key( ' תל־אביב–יפו ' ) );
+		$this->assertSame( Sloc_Offline_Geo::name_key( 'тель-авив' ), Sloc_Offline_Geo::name_key( 'Тель  Авив' ) );
 	}
 }

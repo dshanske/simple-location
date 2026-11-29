@@ -69,7 +69,8 @@
 
 - [`sloc_address_format_file`](sloc_address_format_file) Filters the path of the address format table.
 - [`sloc_address_language`](sloc_address_language) Filters the language country and region names are shown in.
-- [`sloc_address_names_dir`](sloc_address_names_dir) Filters the folder of the country and region names by language.
+- [`sloc_address_names_dir`](sloc_address_names_dir) This filter is documented in includes/class-sloc-address-format.php
+- [`sloc_locality_name`](sloc_locality_name) Filters the name in a language of a locality whose name isn't written in Latin letters.
 - [`sloc_region_names_file`](sloc_region_names_file) Filters the path of the region names built from Wikidata.
 
 ## class-sloc-geojson.php

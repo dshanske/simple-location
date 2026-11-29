@@ -1,0 +1,8 @@
+Data in this folder, built by bin/update-data.php (composer update-data placenames):
+
+en/{country}.json
+  English names of places of at least 5000 people whose local names aren't written in Latin letters, keyed by
+  the local name. Built from GeoNames cities1000, alternateNamesV2 and countryInfo, https://www.geonames.org/
+  Licensed under Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
+
+The format is described in includes/class-sloc-geo-data-builder.php (build_place_names()).

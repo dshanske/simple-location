@@ -19,7 +19,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-sloc-address-format.php:90](https://github.com/dshanske/simple-location/blob/trunk/includes/class-sloc-address-format.php#L90)
+- [includes/class-sloc-address-format.php:98](https://github.com/dshanske/simple-location/blob/trunk/includes/class-sloc-address-format.php#L98)
 ```php
 apply_filters( 'sloc_region_names_file', plugin_dir_path( __DIR__ ) . 'data/region-names.json' )
 ```

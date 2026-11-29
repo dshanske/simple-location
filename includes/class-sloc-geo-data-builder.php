@@ -429,6 +429,117 @@ class Sloc_Geo_Data_Builder {
 	}
 
 	/**
+	 * Builds the English names of places whose local names aren't written in Latin letters, in
+	 * data/names/places/en/{country}.json, keyed by the local name; see Sloc_Offline_Geo::name_key().
+	 *
+	 * The places are GeoNames' of at least $min_population people. Their local names are GeoNames' name and their
+	 * alternate names in the languages of their country; the English name is the preferred English alternate name, or
+	 * else GeoNames' name. Only local names without Latin letters are kept, since they are the ones a site in English
+	 * can't read, which keeps the files small. A local name that two places of a country give different English names
+	 * is left out. Colloquial and historic names are skipped.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $cities         GeoNames cities file (cities1000.txt).
+	 * @param string $alternates     GeoNames alternate names file (alternateNamesV2.txt).
+	 * @param string $country_info   GeoNames country information file (countryInfo.txt).
+	 * @param string $dir            Destination folder, data/names/places/en.
+	 * @param int    $min_population Optional. Smallest population. Default 5000.
+	 * @return array Counts: 'places', 'names' and 'countries'.
+	 */
+	public static function build_place_names( $cities, $alternates, $country_info, $dir, $min_population = 5000 ) {
+		$languages = array();
+		foreach ( file( $country_info, FILE_IGNORE_NEW_LINES ) as $line ) {
+			$f = explode( "\t", $line );
+			if ( '' === $line || '#' === $line[0] || count( $f ) < 16 ) {
+				continue;
+			}
+			$languages[ $f[0] ] = array_values( array_filter( array_map( fn( $code ) => strtolower( explode( '-', trim( $code ) )[0] ), explode( ',', $f[15] ) ) ) );
+		}
+
+		$places = array();
+		$handle = fopen( $cities, 'r' );
+		while ( false !== ( $line = fgets( $handle ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
+			$f = explode( "\t", rtrim( $line, "\r\n" ) );
+			if ( count( $f ) < 15 || (int) $f[14] < $min_population || in_array( $f[7], self::SKIP_FEATURES, true ) ) {
+				continue;
+			}
+			$places[ $f[0] ] = array(
+				'name'    => $f[1],
+				'country' => $f[8],
+				'local'   => array( $f[1] ),
+				'english' => array(),
+			);
+		}
+		fclose( $handle );
+
+		$handle = fopen( $alternates, 'r' );
+		while ( false !== ( $line = fgets( $handle ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition
+			$f = explode( "\t", rtrim( $line, "\r\n" ) );
+			if ( count( $f ) < 8 || ! isset( $places[ $f[1] ] ) || '1' === $f[6] || '1' === $f[7] || '' === trim( $f[3] ) ) {
+				continue;
+			}
+			$place = &$places[ $f[1] ];
+			if ( 'en' === $f[2] ) {
+				// Preferred names first, then names that aren't short forms.
+				$place['english'][] = array( '1' !== $f[4], '1' === $f[5], $f[3] );
+			} elseif ( in_array( $f[2], $languages[ $place['country'] ] ?? array(), true ) ) {
+				$place['local'][] = $f[3];
+			}
+			unset( $place );
+		}
+		fclose( $handle );
+
+		$names    = array();
+		$conflict = array();
+		foreach ( $places as $place ) {
+			$english = $place['name'];
+			if ( ! empty( $place['english'] ) ) {
+				sort( $place['english'] );
+				$english = $place['english'][0][2];
+			}
+			if ( preg_match( '/\p{Han}|\p{Hiragana}|\p{Katakana}|\p{Hangul}|\p{Cyrillic}|\p{Greek}|\p{Hebrew}|\p{Arabic}/u', $english ) ) {
+				continue;
+			}
+			foreach ( array_unique( $place['local'] ) as $local ) {
+				if ( preg_match( '/\p{Latin}/u', $local ) ) {
+					continue;
+				}
+				$key = Sloc_Offline_Geo::name_key( $local );
+				if ( '' === $key || Sloc_Offline_Geo::name_key( $english ) === $key ) {
+					continue;
+				}
+				if ( isset( $names[ $place['country'] ][ $key ] ) && $names[ $place['country'] ][ $key ] !== $english ) {
+					$conflict[ $place['country'] ][ $key ] = true;
+				}
+				$names[ $place['country'] ][ $key ] = $english;
+			}
+		}
+		if ( ! is_dir( $dir ) ) {
+			mkdir( $dir, 0777, true );
+		}
+		foreach ( glob( $dir . '/*.json' ) as $old ) {
+			unlink( $old );
+		}
+		$count = 0;
+		ksort( $names );
+		foreach ( $names as $country => $list ) {
+			$list = array_diff_key( $list, $conflict[ $country ] ?? array() );
+			if ( empty( $list ) ) {
+				continue;
+			}
+			ksort( $list );
+			$count += count( $list );
+			file_put_contents( $dir . '/' . $country . '.json', self::json( $list ) . "\n" );
+		}
+		return array(
+			'places'    => count( $places ),
+			'names'     => $count,
+			'countries' => count( glob( $dir . '/*.json' ) ),
+		);
+	}
+
+	/**
 	 * Encodes JSON with unescaped slashes and Unicode, inside or outside WordPress.
 	 *
 	 * @since 6.5.0

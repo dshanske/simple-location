@@ -25,7 +25,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-sloc-address-format.php:234](https://github.com/dshanske/simple-location/blob/trunk/includes/class-sloc-address-format.php#L234)
+- [includes/class-sloc-address-format.php:242](https://github.com/dshanske/simple-location/blob/trunk/includes/class-sloc-address-format.php#L242)
 ```php
 apply_filters( 'sloc_address_language', '' === $language ? 'en' : $language, (string) $locale )
 ```
