@@ -21,7 +21,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-post-venue.php:1908](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L1908)
+- [includes/class-post-venue.php:2109](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L2109)
 ```php
 apply_filters( 'sloc_venue_alternate_hosts', $hosts )
 ```

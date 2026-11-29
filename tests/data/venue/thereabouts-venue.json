@@ -1,0 +1,36 @@
+{
+ "item": {
+  "type": "card",
+  "uid": "overture:484353c0-0c0e-4e9b-848d-cb4a3a005dac",
+  "name": "Au Bon Pain",
+  "source": "overture",
+  "category": "fast_food",
+  "category-key": "amenity",
+  "overture-category": "casual_eatery",
+  "latitude": 25.7958723,
+  "longitude": -80.2870509,
+  "street": "Terminal A",
+  "street-address": "Terminal A",
+  "locality": "Miami",
+  "region": "US-FL",
+  "postal-code": "33159",
+  "country-code": "US",
+  "url": "https://www.aubonpain.com/stores/miami-international-airport-terminal-a-franchise-temporarily-closed",
+  "brand": "Au Bon Pain",
+  "extra": {
+   "brand:wikidata": "Q4818942"
+  },
+  "prominence": 0.38,
+  "confidence": 0.8,
+  "parent": "osm:way/113657169",
+  "ancestors": [
+   {
+    "uid": "osm:way/113657169",
+    "name": "Miami International Airport",
+    "category": "aerodrome",
+    "category-key": "aeroway"
+   }
+  ]
+ },
+ "attribution": "© OpenStreetMap contributors (ODbL); Overture Maps Foundation (CDLA-Permissive-2.0)"
+}

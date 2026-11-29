@@ -691,7 +691,7 @@ class Post_Venue {
 		if ( ! empty( $items ) ) {
 			// Venues the site has that the providers found, though they aren't within the radius here.
 			$known = wp_list_pluck( wp_list_pluck( $local, 'venue' ), 'ID' );
-			foreach ( self::venues_by_uid( array_column( $items, 'uid' ) ) as $venue ) {
+			foreach ( self::venues_by_uid( array_merge( array(), ...array_map( array( __CLASS__, 'place_uids' ), $items ) ) ) as $venue ) {
 				$access = self::is_excluded( $venue ) ? false : self::place_access( $venue );
 				if ( $access && ! in_array( $venue->ID, $known, true ) ) {
 					$local[] = array(
@@ -710,7 +710,7 @@ class Post_Venue {
 				$items,
 				function ( $item ) use ( $links ) {
 					$urls = self::venue_urls( $item );
-					$ids  = array_merge( array( $item['uid'] ?? '', $urls['url'] ), $urls['alternate'] );
+					$ids  = array_merge( self::place_uids( $item ), array( $urls['url'] ), $urls['alternate'] );
 					return empty( array_intersect( array_filter( $ids, 'is_string' ), $links ) );
 				}
 			);
@@ -777,6 +777,144 @@ class Post_Venue {
 	}
 
 	/**
+	 * Returns the places inside a venue, as mf2 h-cards: the site's venues inside it, then the venue providers'.
+	 *
+	 * The venue is a site venue's page, or an identifier: a site venue's, or a venue provider's place, such as
+	 * https://www.openstreetmap.org/way/123. The site's venues inside it come first, by title, as places() gives them.
+	 * The venue providers that can list the places inside a place are asked next, in the venue chain's order, with each
+	 * of the venue's identifiers, and the first that answers is used; the places the site already has are left out, and
+	 * the site's venues among them are listed with its own. Each place names where it came from as 'provider'.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $within Venue page or identifier.
+	 * @param array  $args   Optional. Arguments, as for places(): 'limit', 'offset', 'filter', 'local', 'provider' and
+	 *                       'time'. With a time a week or more ago, places that have since closed are included.
+	 * @return array[]|WP_Error Places as mf2 h-cards, or the `not_found` error for a venue that is neither a site venue
+	 *                          the user may see nor an identifier.
+	 */
+	public static function places_within( $within, $args = array() ) {
+		$args   = wp_parse_args(
+			$args,
+			array(
+				'limit'    => get_option( 'sloc_venue_limit', Venue_Provider::DEFAULT_LIMIT ),
+				'offset'   => 0,
+				'filter'   => '',
+				'local'    => false,
+				'provider' => '',
+				'time'     => null,
+			)
+		);
+		$limit  = Venue_Provider::sanitize_limit( $args['limit'] );
+		$offset = is_numeric( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
+		$filter = Venue_Provider::sanitize_filter( $args['filter'] );
+		$within = is_string( $within ) ? trim( $within ) : '';
+
+		$venue = $within ? get_post( self::url_to_postid( $within ) ) : null;
+		if ( ! $venue instanceof WP_Post || 'venue' !== $venue->post_type ) {
+			$venue = current( self::venues_by_uid( array( $within ) ) );
+		}
+		if ( $venue instanceof WP_Post && ( self::is_excluded( $venue ) || ! self::place_access( $venue ) ) ) {
+			$venue = null;
+		}
+		if ( ! $venue instanceof WP_Post && ! preg_match( '#^[a-z][a-z0-9+.-]*:\S+$#i', $within ) ) {
+			return new WP_Error( 'not_found', __( 'Venue not found.', 'simple-location' ), array( 'status' => 404 ) );
+		}
+
+		$local = array();
+		if ( $venue instanceof WP_Post ) {
+			foreach ( (array) self::get_venue_children( $venue ) as $child_id ) {
+				$child  = get_post( $child_id );
+				$access = ( $child instanceof WP_Post && ! self::is_excluded( $child ) ) ? self::place_access( $child ) : false;
+				if ( $access && Venue_Provider::name_matches( $child->post_title, $filter ) ) {
+					$local[ $child->ID ] = array(
+						'venue'  => $child,
+						'access' => $access,
+					);
+				}
+			}
+		}
+
+		$items = array();
+		if ( ! $args['local'] && count( $local ) < $offset + $limit ) {
+			$uids  = $venue instanceof WP_Post ? get_post_meta( $venue->ID, self::UID_KEY, false ) : array( $within );
+			$items = self::provider_places_within( $uids, Venue_Provider::sanitize_limit( $offset + $limit ), $args['provider'], $filter, $args['time'] );
+		}
+		if ( ! empty( $items ) ) {
+			// The site's venues among the providers' places.
+			foreach ( self::venues_by_uid( array_merge( array(), ...array_map( array( __CLASS__, 'place_uids' ), $items ) ) ) as $found ) {
+				$access = self::is_excluded( $found ) ? false : self::place_access( $found );
+				if ( $access && ! isset( $local[ $found->ID ] ) && ( ! $venue instanceof WP_Post || $found->ID !== $venue->ID ) ) {
+					$local[ $found->ID ] = array(
+						'venue'  => $found,
+						'access' => $access,
+					);
+				}
+			}
+			$links = array();
+			foreach ( $local as $place ) {
+				$links = array_merge( $links, self::venue_identifiers( $place['venue'] ) );
+			}
+			$items = array_values( array_filter( $items, fn( $item ) => empty( array_intersect( self::place_uids( $item ), $links ) ) ) );
+		}
+
+		$local = array_values( $local );
+		usort( $local, fn( $a, $b ) => array( $a['venue']->post_title, $a['venue']->ID ) <=> array( $b['venue']->post_title, $b['venue']->ID ) );
+		$page   = array_slice( $local, $offset, $limit );
+		$items  = array_slice( $items, max( 0, $offset - count( $local ) ), $limit - count( $page ) );
+		$visits = self::venue_visits( wp_list_pluck( wp_list_pluck( $page, 'venue' ), 'ID' ) );
+		$cards  = array_map( fn( $place ) => self::local_card( $place['venue'], $place['access'], null, $visits[ $place['venue']->ID ] ?? array() ), $page );
+
+		/**
+		 * Filters the places inside a venue.
+		 *
+		 * @since 6.6.0
+		 *
+		 * @param array[] $places Places as mf2 h-cards, the site's venues first.
+		 * @param string  $within Venue page or identifier.
+		 * @param array   $args   Arguments: 'limit', 'offset', 'filter', 'local', 'provider' and 'time'.
+		 */
+		return apply_filters( 'sloc_places_within', array_map( array( __CLASS__, 'jf2_to_mf2' ), array_merge( $cards, $items ) ), $within, $args );
+	}
+
+	/**
+	 * Returns the places a venue provider lists inside a place.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string[] $uids   Identifiers of the place, each tried in turn.
+	 * @param int      $limit  Most places.
+	 * @param string   $slug   Provider slug, or empty for the venue chain's providers in order.
+	 * @param string   $filter Text the places' names should match.
+	 * @param mixed    $time   Time the places are wanted for.
+	 * @return array[] Places as jf2 h-cards; empty when no provider knows the place.
+	 */
+	protected static function provider_places_within( $uids, $limit, $slug, $filter, $time ) {
+		$slugs = ( is_string( $slug ) && '' !== $slug ) ? array( $slug ) : Sloc_Provider_Chain::configured( 'venue' );
+		foreach ( $slugs as $one ) {
+			$provider = Loc_Config::venue_provider( $one );
+			if ( ! $provider instanceof Venue_Provider ) {
+				continue;
+			}
+			// A copy, so the request leaves the shared provider as it was.
+			$provider = clone $provider;
+			$provider->set_limit( $limit );
+			$provider->set_filter( $filter );
+			$provider->set_time( $time );
+			foreach ( array_filter( (array) $uids, 'is_string' ) as $uid ) {
+				$found = $provider->inside( $uid );
+				if ( is_wp_error( $found ) && 'not_supported' === $found->get_error_code() ) {
+					break;
+				}
+				if ( ! is_wp_error( $found ) ) {
+					return array_values( array_filter( $found['items'], 'is_array' ) );
+				}
+			}
+		}
+		return array();
+	}
+
+	/**
 	 * Returns the site's venues within the venue search radius that the current user may see.
 	 *
 	 * At most PLACES_SCAN venues in the box around the radius are read.
@@ -830,6 +968,68 @@ class Post_Venue {
 			}
 		}
 		return $places;
+	}
+
+	/**
+	 * Returns a place's identifiers: its 'uid' and its 'aliases', other identifiers of the same place.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param mixed $place Place as a jf2 h-card.
+	 * @return string[] Identifiers.
+	 */
+	protected static function place_uids( $place ) {
+		if ( ! is_array( $place ) ) {
+			return array();
+		}
+		$uids = array_merge( array( $place['uid'] ?? '' ), is_array( $place['aliases'] ?? null ) ? $place['aliases'] : array( $place['aliases'] ?? '' ) );
+		$uids = array_map( fn( $uid ) => is_string( $uid ) ? trim( $uid ) : '', $uids );
+		return array_values( array_unique( array_filter( $uids ) ) );
+	}
+
+	/**
+	 * Sets a new venue's parent to a venue the site already has that its place is inside.
+	 *
+	 * The place's 'parent', a provider identifier, is looked for first. Otherwise, a provider that can look up the
+	 * place is asked for the places it is inside, nearest first, and the first the site has is used. A parent venue is
+	 * never created; the parent can be changed on the venue's screen.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param int   $venue_id Venue ID.
+	 * @param array $place    Place the venue was made from, a jf2 h-card, with 'parent' and 'provider'.
+	 * @return int The parent's ID, or 0 when none was set.
+	 */
+	protected static function link_parent_venue( $venue_id, $place ) {
+		$parent = ( isset( $place['parent'] ) && is_string( $place['parent'] ) ) ? trim( $place['parent'] ) : '';
+		if ( '' === $parent || wp_get_post_parent_id( $venue_id ) ) {
+			return 0;
+		}
+		$candidates = array( $parent );
+		$found      = self::venues_by_uid( $candidates );
+		$provider   = empty( $found ) && is_string( $place['provider'] ?? null ) ? Loc_Config::venue_provider( $place['provider'] ) : null;
+		if ( $provider instanceof Venue_Provider ) {
+			$details = $provider->venue( (string) ( $place['uid'] ?? '' ) );
+			if ( ! is_wp_error( $details ) && ! empty( $details['ancestors'] ) ) {
+				$candidates = array_values( array_unique( array_merge( $candidates, $details['ancestors'] ) ) );
+				$found      = self::venues_by_uid( $candidates );
+			}
+		}
+		// The nearest of the places it is inside that the site has.
+		foreach ( $candidates as $uid ) {
+			foreach ( $found as $venue ) {
+				if ( $venue->ID !== $venue_id && in_array( $uid, get_post_meta( $venue->ID, self::UID_KEY, false ), true ) ) {
+					wp_update_post(
+						array(
+							'ID'          => $venue_id,
+							'post_parent' => $venue->ID,
+						)
+					);
+					return $venue->ID;
+				}
+			}
+		}
+		return 0;
 	}
 
 	/**
@@ -1520,6 +1720,7 @@ class Post_Venue {
 		$id = wp_insert_post( $wp, true );
 		if ( ! is_wp_error( $id ) ) {
 			self::add_venue_sources( $id, $venue, array() );
+			self::link_parent_venue( $id, $venue );
 			if ( $type ) {
 				wp_set_object_terms( $id, array( $type ), 'venue_type' );
 			}
@@ -1984,13 +2185,14 @@ class Post_Venue {
 	public static function find_venue( $venue, $urls = null ) {
 		$urls     = is_array( $urls ) ? $urls : self::venue_urls( $venue );
 		$venue_id = false;
-		$uid      = ( isset( $venue['uid'] ) && is_string( $venue['uid'] ) ) ? trim( $venue['uid'] ) : '';
-		if ( '' !== $uid ) {
+		$uids     = self::place_uids( $venue );
+		if ( ! empty( $uids ) ) {
 			$venue_id = self::first_venue(
 				array(
 					array(
-						'key'   => self::UID_KEY,
-						'value' => $uid,
+						'key'     => self::UID_KEY,
+						'compare' => 'IN',
+						'value'   => $uids,
 					),
 				)
 			);
@@ -2269,22 +2471,34 @@ class Post_Venue {
 	 * The venue's own URL is set only if it has none, so a URL the user set is kept.
 	 *
 	 * @since 6.1.0
+	 * @since 6.6.0 Adds the place's 'aliases' as identifiers too, and to its source.
 	 *
 	 * @param int   $venue_id Venue ID.
 	 * @param array $venue    Check-in or venue properties, with 'uid' and 'provider'.
 	 * @param array $urls     URLs, as venue_urls() returns, to add to the venue. An empty array adds none.
 	 */
 	public static function add_venue_sources( $venue_id, $venue, $urls ) {
-		$uid = ( isset( $venue['uid'] ) && is_string( $venue['uid'] ) ) ? trim( $venue['uid'] ) : '';
-		if ( '' !== $uid && ! in_array( $uid, get_post_meta( $venue_id, self::UID_KEY ), true ) ) {
+		$uid   = ( isset( $venue['uid'] ) && is_string( $venue['uid'] ) ) ? trim( $venue['uid'] ) : '';
+		$known = get_post_meta( $venue_id, self::UID_KEY, false );
+		if ( '' !== $uid && ! in_array( $uid, $known, true ) ) {
 			add_post_meta( $venue_id, self::UID_KEY, $uid );
+			$known[]   = $uid;
 			$sources   = self::get_venue_sources( $venue_id );
-			$sources[] = array(
+			$source    = array(
 				'provider'  => ( isset( $venue['provider'] ) && is_string( $venue['provider'] ) ) ? sanitize_key( $venue['provider'] ) : '',
 				'uid'       => $uid,
 				'retrieved' => gmdate( 'c' ),
 			);
+			$aliases   = array_values( array_diff( self::place_uids( $venue ), array( $uid ) ) );
+			$sources[] = empty( $aliases ) ? $source : $source + array( 'aliases' => $aliases );
 			update_post_meta( $venue_id, 'venue_sources', $sources );
+		}
+		// Other identifiers of the same place, such as the Overture ID of an OpenStreetMap venue, match it too.
+		foreach ( self::place_uids( $venue ) as $alias ) {
+			if ( ! in_array( $alias, $known, true ) ) {
+				add_post_meta( $venue_id, self::UID_KEY, $alias );
+				$known[] = $alias;
+			}
 		}
 
 		if ( ! empty( $urls['url'] ) && '' === (string) get_post_meta( $venue_id, 'venue_url', true ) ) {

@@ -832,6 +832,65 @@ abstract class Venue_Provider extends Sloc_Provider {
 	}
 
 	/**
+	 * Returns the places inside one of this provider's places, as nearby() returns places near a location.
+	 *
+	 * Each place names the provider as 'provider', and gets the site's country choices and names in its language. With
+	 * a filter, only places whose name matches are kept.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $uid Identifier of the place.
+	 * @return array|WP_Error Array with the places as h-cards under 'items', in the provider's order, up to the limit; or
+	 *                        an error, such as `not_supported`; see children().
+	 */
+	public function inside( $uid ) {
+		$result = $this->children( $uid );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$items = array();
+		foreach ( is_array( $result['items'] ?? null ) ? $result['items'] : array() as $item ) {
+			if ( ! is_array( $item ) || empty( $item ) || ! self::name_matches( $item['name'] ?? '', $this->filter ) ) {
+				continue;
+			}
+			$item['provider'] ??= $this->slug;
+			$items[]            = Sloc_Address_Finisher::finish( $item );
+		}
+		return array( 'items' => array_slice( $items, 0, $this->limit ) );
+	}
+
+	/**
+	 * Returns the places inside one of this provider's places, such as the shops in a terminal.
+	 *
+	 * Providers that know which places are inside others override this; the others return the `not_supported` error.
+	 * The time set with set_time() may include places that have since closed; see include_closed().
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $uid Identifier of the place, as the provider's venues give it as 'uid'.
+	 * @return array|WP_Error Array with the places as h-cards under 'items', most prominent first, at most the limit;
+	 *                        or an error: `not_supported`, or `not_found` for a place the provider doesn't know.
+	 */
+	public function children( $uid ) {
+		return new WP_Error( 'not_supported', __( 'This venue provider can\'t list the places inside a place.', 'simple-location' ), array( 'status' => 400 ) );
+	}
+
+	/**
+	 * Returns one of this provider's places, with the places it is inside.
+	 *
+	 * Providers that can look up a place by its identifier override this; the others return the `not_supported` error.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $uid Identifier of the place, as the provider's venues give it as 'uid'.
+	 * @return array|WP_Error The place as an h-card, with 'ancestors', the identifiers of the places it is inside,
+	 *                        nearest first; or an error: `not_supported`, or `not_found`.
+	 */
+	public function venue( $uid ) {
+		return new WP_Error( 'not_supported', __( 'This venue provider can\'t look up a place.', 'simple-location' ), array( 'status' => 400 ) );
+	}
+
+	/**
 	 * Returns a list of one or more possible venues in h-card jf2 format.
 	 *
 	 * Callers use nearby(), which sorts and limits the venues. Each venue should have a 'uid' that identifies the

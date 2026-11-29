@@ -246,9 +246,23 @@ jQuery( document ).ready( function( $ ) {
 				.text( isLocal ? slocOptions.places.local : slocOptions.places.provider.replace( '%s', names[ provider ] || provider ) )
 				.appendTo( $group );
 			const $list = $( '<ul></ul>' ).appendTo( $group );
+			// A place is listed under its parent when both are found, such as a shop under its terminal.
+			const items = {};
+			const byUid = {};
+			groups[ provider ].forEach( function( index ) {
+				const uid = placeValue( foundPlaces[ index ], 'uid' );
+				if ( uid ) {
+					byUid[ uid ] = index;
+				}
+			} );
 			groups[ provider ].forEach( function( index ) {
 				const place = foundPlaces[ index ];
-				const $item = $( '<li></li>' ).appendTo( $list );
+				const parent = placeValue( place, 'parent' );
+				const $item = $( '<li></li>' );
+				items[ index ] = $item;
+				if ( parent && parent in byUid && byUid[ parent ] !== index ) {
+					$item.data( 'parent', byUid[ parent ] );
+				}
 				$( '<span class="sloc-place-badge"></span>' )
 					.text( isLocal ? slocOptions.places.site : slocOptions.places.new )
 					.appendTo( $item );
@@ -260,6 +274,9 @@ jQuery( document ).ready( function( $ ) {
 				if ( '' !== placeValue( place, 'status' ) ) {
 					details.push( slocOptions.places.closed );
 				}
+				if ( true === placeValue( place, 'inside' ) ) {
+					details.push( slocOptions.places.inside );
+				}
 				const detail = details.filter( Boolean ).join( ', ' );
 				if ( detail ) {
 					$( '<span class="sloc-place-detail description"></span>' ).text( detail ).appendTo( $item );
@@ -268,6 +285,26 @@ jQuery( document ).ready( function( $ ) {
 					.attr( 'data-place', index )
 					.text( slocOptions.places.use )
 					.appendTo( $item );
+			} );
+			groups[ provider ].forEach( function( index ) {
+				const $item = items[ index ];
+				const parent = $item.data( 'parent' );
+				// Places whose parents point back at them are listed flat.
+				const seen = [ index ];
+				let up = parent;
+				while ( undefined !== up && -1 === seen.indexOf( up ) ) {
+					seen.push( up );
+					up = items[ up ].data( 'parent' );
+				}
+				if ( undefined === parent || undefined !== up ) {
+					$item.appendTo( $list );
+					return;
+				}
+				let $children = items[ parent ].children( 'ul' );
+				if ( ! $children.length ) {
+					$children = $( '<ul class="sloc-places-children"></ul>' ).appendTo( items[ parent ] );
+				}
+				$item.appendTo( $children );
 			} );
 			$box.append( $group );
 		} );

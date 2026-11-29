@@ -1,0 +1,60 @@
+{
+ "items": [
+  {
+   "type": "card",
+   "uid": "osm:way/255467100",
+   "name": "Pan Am International Flight Academy",
+   "source": "osm+overture",
+   "category": "yes",
+   "category-key": "building",
+   "overture-category": "education",
+   "latitude": 25.80618305,
+   "longitude": -80.27727695747404,
+   "street-number": "5000",
+   "street": "NW 36 Street",
+   "street-address": "5000 NW 36 Street",
+   "locality": "Miami",
+   "region": "US-FL",
+   "postal-code": "33166",
+   "country-code": "US",
+   "url": "http://www.aeroservice.com",
+   "tel": "+13058715557",
+   "extra": {
+    "description": "Bldg 875"
+   },
+   "prominence": 0.555,
+   "confidence": 0.978383966088295,
+   "area": 5903,
+   "parent": "osm:way/113657169"
+  },
+  {
+   "type": "card",
+   "uid": "osm:relation/7790491",
+   "name": "North Terminal",
+   "source": "osm",
+   "category": "yes",
+   "category-key": "building",
+   "latitude": 25.79720355,
+   "longitude": -80.27788819077276,
+   "country-code": "US",
+   "prominence": 0.411,
+   "area": 117286,
+   "parent": "osm:way/113657169"
+  },
+  {
+   "type": "card",
+   "uid": "osm:relation/7790492",
+   "name": "Central Terminal",
+   "source": "osm",
+   "category": "yes",
+   "category-key": "building",
+   "latitude": 25.79352495,
+   "longitude": -80.27810299246642,
+   "country-code": "US",
+   "prominence": 0.402,
+   "area": 70075,
+   "parent": "osm:way/113657169"
+  }
+ ],
+ "attribution": "© OpenStreetMap contributors (ODbL); Overture Maps Foundation (CDLA-Permissive-2.0)"
+}

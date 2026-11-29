@@ -206,9 +206,8 @@ class Venue_Provider_Thereabouts extends Venue_Provider {
 	/**
 	 * Returns the places near the location, best first.
 	 *
-	 * The key is sent in an Authorization header, so it stays out of the server's request logs. With a search time,
-	 * it is sent as the local time at the location, so places closed then rank lower, and places that have since
-	 * closed are included for a time a week or more ago; see include_closed().
+	 * With a search time, it is sent as the local time at the location, so places closed then rank lower, and places
+	 * that have since closed are included for a time a week or more ago; see include_closed().
 	 *
 	 * @since 6.6.0
 	 *
@@ -216,9 +215,6 @@ class Venue_Provider_Thereabouts extends Venue_Provider {
 	 *                        server's, such as HTTP 401 for a refused key or 429 over the key's limit.
 	 */
 	public function reverse_lookup() {
-		if ( '' === $this->server ) {
-			return new WP_Error( 'missing_thereabouts_url', __( 'You did not provide a Thereabouts server.', 'simple-location' ) );
-		}
 		if ( ! is_numeric( $this->latitude ) || ! is_numeric( $this->longitude ) ) {
 			return array( 'items' => array() );
 		}
@@ -231,10 +227,6 @@ class Venue_Provider_Thereabouts extends Venue_Provider {
 		if ( '' !== $this->filter ) {
 			$query['q'] = $this->filter;
 		}
-		$language = self::language();
-		if ( '' !== $language ) {
-			$query['lang'] = $language;
-		}
 		$local = $this->local_time();
 		if ( $local ) {
 			// Places closed then rank lower.
@@ -243,8 +235,46 @@ class Venue_Provider_Thereabouts extends Venue_Provider {
 		if ( $this->include_closed() ) {
 			$query['closed'] = 1;
 		}
+		return $this->items( $this->request( '/v1/nearby', $query ) );
+	}
+
+	/**
+	 * Asks the server.
+	 *
+	 * The key is sent in an Authorization header, so it stays out of the server's request logs.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $path  Path, such as /v1/nearby.
+	 * @param array  $query Query.
+	 * @return array|WP_Error Answer, or an error: `missing_thereabouts_url` without a server, `not_found` for an
+	 *                        unknown venue, or the server's, such as HTTP 401 for a refused key.
+	 */
+	protected function request( $path, $query ) {
+		if ( '' === $this->server ) {
+			return new WP_Error( 'missing_thereabouts_url', __( 'You did not provide a Thereabouts server.', 'simple-location' ) );
+		}
+		$language = self::language();
+		if ( '' !== $language ) {
+			$query['lang'] = $language;
+		}
 		$headers = empty( $this->api ) ? null : array( 'Authorization' => 'Bearer ' . $this->api );
-		$json    = $this->fetch_json( $this->server . '/v1/nearby', $query, $headers );
+		$json    = $this->fetch_json( $this->server . $path, $query, $headers );
+		if ( is_wp_error( $json ) && 404 === ( $json->get_error_data()['status'] ?? null ) ) {
+			return new WP_Error( 'not_found', __( 'The venue provider doesn\'t know this place.', 'simple-location' ), array( 'status' => 404 ) );
+		}
+		return $json;
+	}
+
+	/**
+	 * Returns the venues of an answer as h-cards.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param array|WP_Error $json Answer, with 'items' and 'attribution'.
+	 * @return array|WP_Error Array with h-cards under 'items', or the error.
+	 */
+	protected function items( $json ) {
 		if ( is_wp_error( $json ) ) {
 			return $json;
 		}
@@ -256,6 +286,79 @@ class Venue_Provider_Thereabouts extends Venue_Provider {
 			}
 		}
 		return array( 'items' => array_values( array_filter( $items ) ) );
+	}
+
+	/**
+	 * Returns the places inside a place, most prominent first, closed ones last.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $uid Identifier, as venue_uid() writes it, or as Thereabouts does.
+	 * @return array|WP_Error Array with h-cards under 'items', or an error: `not_found` for an unknown place or an
+	 *                        identifier that isn't Thereabouts'.
+	 */
+	public function children( $uid ) {
+		$id = self::thereabouts_uid( $uid );
+		if ( '' === $id ) {
+			return new WP_Error( 'not_found', __( 'The venue provider doesn\'t know this place.', 'simple-location' ), array( 'status' => 404 ) );
+		}
+		$query = array( 'limit' => min( self::MAX_SIZE, $this->limit ) );
+		if ( $this->include_closed() ) {
+			$query['closed'] = 1;
+		}
+		return $this->items( $this->request( '/v1/venue/' . $id . '/children', $query ) );
+	}
+
+	/**
+	 * Returns a place, with the places it is inside.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $uid Identifier, as venue_uid() writes it, or as Thereabouts does. An alias finds the place too.
+	 * @return array|WP_Error The place as an h-card, with 'ancestors', their identifiers nearest first; or an error.
+	 */
+	public function venue( $uid ) {
+		$id = self::thereabouts_uid( $uid );
+		if ( '' === $id ) {
+			return new WP_Error( 'not_found', __( 'The venue provider doesn\'t know this place.', 'simple-location' ), array( 'status' => 404 ) );
+		}
+		$json = $this->request( '/v1/venue/' . $id, array( 'outline' => 0 ) );
+		if ( is_wp_error( $json ) ) {
+			return $json;
+		}
+		$item = is_array( $json['item'] ?? null ) ? $json['item'] : array();
+		$card = $this->item_to_hcard( $item, is_string( $json['attribution'] ?? null ) ? $json['attribution'] : '' );
+		if ( empty( $card ) ) {
+			return new WP_Error( 'not_found', __( 'The venue provider doesn\'t know this place.', 'simple-location' ), array( 'status' => 404 ) );
+		}
+		$ancestors = array();
+		foreach ( is_array( $item['ancestors'] ?? null ) ? $item['ancestors'] : array() as $ancestor ) {
+			$ancestors[] = is_array( $ancestor ) ? self::venue_uid( $ancestor['uid'] ?? '' ) : '';
+		}
+		$card['ancestors'] = array_values( array_filter( $ancestors ) );
+		return $card;
+	}
+
+	/**
+	 * Returns a venue identifier as Thereabouts writes it: osm:way/123 for an OpenStreetMap page.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param mixed $uid Identifier, as venue_uid() writes it, or as Thereabouts does.
+	 * @return string Identifier, or an empty string for one that isn't Thereabouts'.
+	 */
+	public static function thereabouts_uid( $uid ) {
+		if ( ! is_string( $uid ) ) {
+			return '';
+		}
+		$uid = trim( $uid );
+		if ( preg_match( '#^https://www\.openstreetmap\.org/(node|way|relation)/([1-9][0-9]*)$#', $uid, $match ) ) {
+			return 'osm:' . $match[1] . '/' . $match[2];
+		}
+		if ( preg_match( '#^osm:(node|way|relation)/[1-9][0-9]*$#', $uid ) || preg_match( '#^overture:[A-Za-z0-9-]+$#', $uid ) ) {
+			return $uid;
+		}
+		return '';
 	}
 
 	/**

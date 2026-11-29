@@ -1539,4 +1539,103 @@ class VenueProvidersTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'at', $this->last_request()['query'] );
 		$this->assertArrayNotHasKey( 'closed', $this->last_request()['query'], 'Not for a recent time.' );
 	}
+
+	/**
+	 * Thereabouts lists the places inside a place, from either form of its identifier; an unknown place is
+	 * `not_found`, and another provider's identifier isn't sent (#881).
+	 */
+	public function test_thereabouts_children() {
+		update_option( 'sloc_thereabouts_url', 'https://venues.example.com' );
+		$fixture = $this->fixture( 'venue/thereabouts-children.json' );
+		$this->mock_http( array( 'venues.example.com/v1/venue/osm:way/113657169/children' => array( 'body' => $fixture ) ) );
+		$provider = $this->provider( 'Venue_Provider_Thereabouts', array( 'api' => 'KEY' ) );
+
+		$items   = $provider->children( 'https://www.openstreetmap.org/way/113657169' )['items'];
+		$request = $this->last_request();
+		$this->assertSame( 'https://venues.example.com/v1/venue/osm:way/113657169/children', $request['base'] );
+		$this->assertSame( (string) Venue_Provider::DEFAULT_LIMIT, $request['query']['limit'] );
+		$this->assertSame( get_bloginfo( 'language' ), $request['query']['lang'] );
+		$this->assertArrayNotHasKey( 'closed', $request['query'] );
+		$this->assertSame( 'Bearer KEY', $request['args']['headers']['Authorization'] );
+		$this->assertSame( wp_list_pluck( $fixture['items'], 'name' ), wp_list_pluck( $items, 'name' ) );
+		$this->assertSame( 'https://www.openstreetmap.org/way/113657169', $items[0]['parent'] );
+		$this->assertSame( $fixture['attribution'], $items[0]['attribution'] );
+
+		$provider->children( 'osm:way/113657169' );
+		$this->assertSame( 'https://venues.example.com/v1/venue/osm:way/113657169/children', $this->last_request()['base'] );
+
+		$provider->set_time( time() - Venue_Provider::CLOSED_AFTER - 60 );
+		$provider->children( 'osm:way/113657169' );
+		$this->assertSame( '1', $this->last_request()['query']['closed'], 'Closed places a week or more back.' );
+
+		// The wrapper names the provider, applies the filter and the limit.
+		$provider->set_time( null );
+		$provider->set_filter( 'terminal' );
+		$this->assertSame( array( 'North Terminal', 'Central Terminal' ), wp_list_pluck( $provider->inside( 'osm:way/113657169' )['items'], 'name' ) );
+		$provider->set_filter( '' );
+		$provider->set_limit( 1 );
+		$inside = $provider->inside( 'osm:way/113657169' )['items'];
+		$this->assertCount( 1, $inside );
+		$this->assertSame( 'thereabouts', $inside[0]['provider'] );
+
+		$this->mock_http(
+			array(
+				'venues.example.com' => array(
+					'code' => 404,
+					'body' => array( 'error' => 'unknown venue' ),
+				),
+			)
+		);
+		$this->assertSame( 'not_found', $provider->children( 'osm:way/1' )->get_error_code() );
+		$this->assertSame( 'not_found', $provider->inside( 'osm:way/1' )->get_error_code() );
+		$count = count( $this->http_requests );
+		$this->assertSame( 'not_found', $provider->children( 'https://foursquare.com/v/123' )->get_error_code() );
+		$this->assertCount( $count, $this->http_requests, 'Another provider\'s identifier isn\'t sent.' );
+	}
+
+	/**
+	 * Thereabouts looks a place up, with the places it is inside as identifiers, nearest first (#881).
+	 */
+	public function test_thereabouts_venue() {
+		update_option( 'sloc_thereabouts_url', 'https://venues.example.com' );
+		$fixture = $this->fixture( 'venue/thereabouts-venue.json' );
+		$this->mock_http( array( 'venues.example.com/v1/venue/' => array( 'body' => $fixture ) ) );
+		$provider = $this->provider( 'Venue_Provider_Thereabouts' );
+
+		$card = $provider->venue( 'overture:484353c0-0c0e-4e9b-848d-cb4a3a005dac' );
+		$this->assertSame( 'https://venues.example.com/v1/venue/overture:484353c0-0c0e-4e9b-848d-cb4a3a005dac', $this->last_request()['base'] );
+		$this->assertSame( '0', $this->last_request()['query']['outline'] );
+		$this->assertSame( 'Au Bon Pain', $card['name'] );
+		$this->assertSame( array( 'https://www.openstreetmap.org/way/113657169' ), $card['ancestors'] );
+
+		$this->mock_http( array( 'venues.example.com' => array( 'body' => array( 'item' => array() ) ) ) );
+		$this->assertSame( 'not_found', $provider->venue( 'osm:node/1' )->get_error_code() );
+		$this->assertSame( 'not_found', $provider->venue( '' )->get_error_code() );
+	}
+
+	/**
+	 * Identifiers convert between the plugin's form and Thereabouts' (#881).
+	 */
+	public function test_thereabouts_uid() {
+		$this->assertSame( 'osm:way/123', Venue_Provider_Thereabouts::thereabouts_uid( 'https://www.openstreetmap.org/way/123' ) );
+		$this->assertSame( 'osm:relation/9', Venue_Provider_Thereabouts::thereabouts_uid( 'osm:relation/9' ) );
+		$this->assertSame( 'overture:abc-123', Venue_Provider_Thereabouts::thereabouts_uid( 'overture:abc-123' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::thereabouts_uid( 'https://www.openstreetmap.org/way/0' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::thereabouts_uid( 'here:pds:place:1' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::thereabouts_uid( 'overture:../x' ) );
+		$this->assertSame( '', Venue_Provider_Thereabouts::thereabouts_uid( null ) );
+		foreach ( array( 'osm:node/5', 'overture:abc' ) as $uid ) {
+			$this->assertSame( $uid, Venue_Provider_Thereabouts::thereabouts_uid( Venue_Provider_Thereabouts::venue_uid( $uid ) ) );
+		}
+	}
+
+	/**
+	 * Providers without a hierarchy say so (#881).
+	 */
+	public function test_children_not_supported() {
+		$provider = $this->provider( 'Venue_Provider_Overpass' );
+		$this->assertSame( 'not_supported', $provider->children( 'https://www.openstreetmap.org/way/1' )->get_error_code() );
+		$this->assertSame( 'not_supported', $provider->inside( 'https://www.openstreetmap.org/way/1' )->get_error_code() );
+		$this->assertSame( 'not_supported', $provider->venue( 'https://www.openstreetmap.org/way/1' )->get_error_code() );
+	}
 }

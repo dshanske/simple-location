@@ -115,6 +115,9 @@ timezone. Nominatim venues reuse `geo/nominatim-reverse.json`, since it is the s
 | `foursquare-search.json` | `GET https://places-api.foursquare.com/places/search?ll=39.9524,-75.1636&radius=250&limit=10&sort=DISTANCE&fields=…` with `Authorization: Bearer …` and `X-Places-Api-Version: 2025-06-17` | Hand-built from docs |
 | `pelias-reverse.json` | `GET https://pelias.example.com/v1/reverse?point.lat=39.9524&point.lon=-75.1636&layers=venue&size=10&boundary.circle.radius=0.25&lang=en` (Stadia Maps reuses it: `https://api.stadiamaps.com/geocoding/v1/reverse?…&api_key=…`) | Hand-built from docs |
 | `locationiq-nearby.json` | `GET https://us1.locationiq.com/v1/nearby?key=…&lat=39.9524&lon=-75.1636` | Hand-built from docs |
+| `thereabouts-nearby.json` | `GET {Thereabouts URL}/v1/nearby?lat=39.9524&lon=-75.1636&limit=10&lang=en-US` with `Authorization: Bearer …`, trimmed to four places, with an alias and a place without a name added | Captured 2026-11-29, trimmed |
+| `thereabouts-children.json` | `GET {Thereabouts URL}/v1/venue/osm:way/113657169/children?limit=4&outline=0` (Miami International Airport), trimmed to three places | Captured 2026-11-29, trimmed |
+| `thereabouts-venue.json` | `GET {Thereabouts URL}/v1/venue/overture:484353c0-0c0e-4e9b-848d-cb4a3a005dac?outline=0` (Au Bon Pain at Miami International Airport), with its `ancestors` | Captured 2026-11-29 |
 
 ## Map providers (`map/`)
 

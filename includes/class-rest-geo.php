@@ -347,6 +347,11 @@ class REST_Geo {
 							'description'       => 'Time the places are wanted for, such as the post\'s date, in ISO 8601.',
 							'sanitize_callback' => 'sanitize_text_field',
 						),
+						'within'    => array(
+							'type'              => 'string',
+							'description'       => 'A venue page or place identifier, to list the places inside it instead.',
+							'sanitize_callback' => 'sanitize_text_field',
+						),
 					),
 					'permission_callback' => function ( $request ) {
 						return current_user_can( 'publish_posts' );
@@ -698,7 +703,7 @@ class REST_Geo {
 	 *
 	 * @since 6.3.0 Returns places, the site's venues and the providers', with 'limit' and 'local'.
 	 * @since 6.4.0 Takes 'radius' and 'filter'.
-	 * @since 6.6.0 Takes 'time'.
+	 * @since 6.6.0 Takes 'time', and 'within' for the places inside a venue; see Post_Venue::places_within().
 	 *
 	 * @param WP_REST_Request $request REST Request.
 	 * @return array|WP_Error Response.
@@ -737,6 +742,28 @@ class REST_Geo {
 				return $venue_args;
 			}
 			return new WP_Error( 'no_venues_found', __( 'Venues Not Found', 'simple-location' ) );
+		}
+		if ( ! empty( $params['within'] ) ) {
+			if ( $provider && ! Loc_Config::venue_provider( $provider ) ) {
+				return new WP_Error( 'not_found', __( 'Provider Not Found', 'simple-location' ), array( 'provider' => $provider ) );
+			}
+			$args = array(
+				'local'    => (bool) ( $params['local'] ?? false ),
+				'provider' => (string) $provider,
+			);
+			foreach ( array( 'limit', 'filter', 'time' ) as $key ) {
+				if ( isset( $params[ $key ] ) ) {
+					$args[ $key ] = $params[ $key ];
+				}
+			}
+			$places = Post_Venue::places_within( $params['within'], $args );
+			if ( is_wp_error( $places ) ) {
+				return $places;
+			}
+			return array(
+				'places'    => $places,
+				'providers' => wp_list_pluck( Loc_Config::venue_providers(), 'name' ),
+			);
 		}
 		if ( is_numeric( $params['longitude'] ?? null ) && is_numeric( $params['latitude'] ?? null ) ) {
 			// A provider asked for by name is the only one tried.

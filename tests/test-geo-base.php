@@ -621,6 +621,8 @@ class GeoBaseTest extends WP_UnitTestCase {
 		$vars = Geo_Base::query_var( array( 'p' ) );
 		$this->assertSame( array( 'p', 'geo', 'map', 'sloc_temperature', 'sloc_weather', 'sloc_units' ), $vars );
 		$this->assertSame( 'index.php?location=$matches[1]&sloc_temperature=1', $rules['temperature/location/(.+?)/?$'] );
+		// The global rewrite object outlives the test; later tests expect plain permalinks.
+		$this->set_permalink_structure( '' );
 	}
 
 	/**
