@@ -119,3 +119,25 @@ input.shown + .show-hide {
   font-size: 12px;
   font-weight: 400;
 }
+/* Test buttons and their results (#879). */
+.sloc-provider-tests ul {
+  margin: 0;
+}
+.sloc-provider-tests li {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em 0.5em;
+}
+.sloc-provider-tests .sloc-test-result.is-success {
+  color: #00a32a;
+}
+.sloc-provider-tests .sloc-test-result.is-error {
+  color: #d63638;
+}
+.sloc-provider-tests .sloc-test-preview {
+  border: 1px solid #c3c4c7;
+  display: block;
+  margin-top: 0.25em;
+  max-width: 300px;
+}

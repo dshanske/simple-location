@@ -145,6 +145,9 @@ class Loc_Config {
 				Simple_Location_Plugin::$version,
 				true
 			);
+			if ( self::is_api_settings_request() ) {
+				Sloc_Provider_Test::enqueue();
+			}
 		}
 	}
 
@@ -2017,9 +2020,11 @@ class Loc_Config {
 	/**
 	 * Echoes the API settings, with each service's settings in a section that opens and closes.
 	 *
-	 * Services in use are open and listed first, then the others, by name.
+	 * Services in use are open and listed first, then the others, by name. Each ends with a Test button for each
+	 * feature its settings serve; see Sloc_Provider_Test.
 	 *
 	 * @since 6.1.0
+	 * @since 6.6.0 Test buttons.
 	 */
 	public static function api_settings_sections() {
 		global $wp_settings_fields;
@@ -2068,6 +2073,7 @@ class Loc_Config {
 				call_user_func( $field['callback'], $field['args'] );
 				echo '</td></tr>';
 			}
+			Sloc_Provider_Test::render_row( Sloc_Provider_Test::tests_for_group( $section['group'], self::all_providers() ) );
 			echo '</table></details>';
 		}
 	}

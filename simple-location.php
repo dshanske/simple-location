@@ -259,6 +259,7 @@ class Simple_Location_Plugin {
 			'class-post-venue.php', // Venue CPT.
 			'class-sloc-merge.php', // Merging duplicate venues.
 			'class-sloc-venue-status.php', // Venues that have closed.
+			'class-sloc-provider-test.php', // Test buttons on the API Keys page.
 			'class-location-taxonomy.php', // Venue Taxonomy.
 			'class-sloc-provider.php', // Base Provider Class.
 			'class-map-provider.php', // Map Provider Class.

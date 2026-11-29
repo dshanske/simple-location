@@ -31,3 +31,34 @@
   font-size: 12px;
   font-weight: 400;
 }
+
+/* Test buttons and their results (#879). */
+.sloc-provider-tests {
+  ul {
+    margin: 0;
+  }
+
+  li {
+    align-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25em 0.5em;
+  }
+
+  .sloc-test-result {
+    &.is-success {
+      color: #00a32a;
+    }
+
+    &.is-error {
+      color: #d63638;
+    }
+  }
+
+  .sloc-test-preview {
+    border: 1px solid #c3c4c7;
+    display: block;
+    margin-top: 0.25em;
+    max-width: 300px;
+  }
+}
