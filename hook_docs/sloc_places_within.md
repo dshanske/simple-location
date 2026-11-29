@@ -27,7 +27,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-post-venue.php:877](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L877)
+- [includes/class-post-venue.php:880](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L880)
 ```php
 apply_filters( 'sloc_places_within', array_map( array( __CLASS__, 'jf2_to_mf2' ), array_merge( $cards, $items ) ), $within, $args )
 ```

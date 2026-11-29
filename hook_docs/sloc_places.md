@@ -29,7 +29,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-post-venue.php:740](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L740)
+- [includes/class-post-venue.php:743](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L743)
 ```php
 apply_filters( 'sloc_places', array_map( array( __CLASS__, 'jf2_to_mf2' ), $cards ), $lat, $lng, $args )
 ```

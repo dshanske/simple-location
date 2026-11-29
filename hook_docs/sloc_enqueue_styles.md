@@ -22,7 +22,7 @@ add_filter(
 
 ## Files
 
-- [simple-location.php:522](https://github.com/dshanske/simple-location/blob/trunk/simple-location.php#L522)
+- [simple-location.php:523](https://github.com/dshanske/simple-location/blob/trunk/simple-location.php#L523)
 ```php
 apply_filters( 'sloc_enqueue_styles', $needs )
 ```
