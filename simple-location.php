@@ -414,6 +414,7 @@ class Simple_Location_Plugin {
 			'class-venue-provider-pelias.php', // Pelias.
 			'class-venue-provider-stadia.php', // Stadia Maps, a Pelias server.
 			'class-venue-provider-foursquare.php', // Foursquare.
+			'class-venue-provider-thereabouts.php', // Thereabouts, your own server.
 		);
 		self::register_providers( $providers, 'includes/venue/' );
 	}
