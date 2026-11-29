@@ -342,6 +342,11 @@ class REST_Geo {
 							'type'    => 'boolean',
 							'default' => false,
 						),
+						'time'      => array(
+							'type'              => 'string',
+							'description'       => 'Time the places are wanted for, such as the post\'s date, in ISO 8601.',
+							'sanitize_callback' => 'sanitize_text_field',
+						),
 					),
 					'permission_callback' => function ( $request ) {
 						return current_user_can( 'publish_posts' );
@@ -693,6 +698,7 @@ class REST_Geo {
 	 *
 	 * @since 6.3.0 Returns places, the site's venues and the providers', with 'limit' and 'local'.
 	 * @since 6.4.0 Takes 'radius' and 'filter'.
+	 * @since 6.6.0 Takes 'time'.
 	 *
 	 * @param WP_REST_Request $request REST Request.
 	 * @return array|WP_Error Response.
@@ -741,7 +747,7 @@ class REST_Geo {
 				'local'    => (bool) ( $params['local'] ?? false ),
 				'provider' => (string) $provider,
 			);
-			foreach ( array( 'limit', 'radius', 'filter' ) as $key ) {
+			foreach ( array( 'limit', 'radius', 'filter', 'time' ) as $key ) {
 				if ( isset( $params[ $key ] ) ) {
 					$args[ $key ] = $params[ $key ];
 				}

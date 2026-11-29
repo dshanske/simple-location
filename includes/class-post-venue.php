@@ -635,6 +635,7 @@ class Post_Venue {
 	 *
 	 * @since 6.3.0
 	 * @since 6.4.0 Takes an offset, a search radius and a filter.
+	 * @since 6.6.0 Takes the time the search is for.
 	 *
 	 * @param float $lat  Latitude.
 	 * @param float $lng  Longitude.
@@ -650,6 +651,10 @@ class Post_Venue {
 	 *                            provider's places are matched by name. Default empty, any place.
 	 *     @type bool   $local    Only the site's venues. Default false.
 	 *     @type string $provider Slug of the only venue provider to ask, instead of the venue chain. Default empty.
+	 *     @type mixed  $time     Time the places are wanted for, such as a post's date; see
+	 *                            Venue_Provider::sanitize_time(). Providers that know opening hours rank the places
+	 *                            open then higher, and include places that have since closed for a time a week or
+	 *                            more ago. Default null, now.
 	 * }
 	 * @return array[] Places as mf2 h-cards; empty for coordinates that aren't valid.
 	 */
@@ -668,6 +673,7 @@ class Post_Venue {
 				'filter'   => '',
 				'local'    => false,
 				'provider' => '',
+				'time'     => null,
 			)
 		);
 		$limit  = Venue_Provider::sanitize_limit( $args['limit'] );
@@ -678,7 +684,7 @@ class Post_Venue {
 		$local = array_values( array_filter( self::local_places( $lat, $lng, $radius ), fn( $place ) => Venue_Provider::name_matches( $place['venue']->post_title, $filter ) ) );
 		$items = array();
 		if ( ! $args['local'] && count( $local ) < $offset + $limit ) {
-			$found = self::provider_places( $lat, $lng, Venue_Provider::sanitize_limit( $offset + $limit ), $args['provider'], $radius, $filter );
+			$found = self::provider_places( $lat, $lng, Venue_Provider::sanitize_limit( $offset + $limit ), $args['provider'], $radius, $filter, $args['time'] );
 			$items = ( is_array( $found ) && is_array( $found['items'] ?? null ) ) ? array_filter( $found['items'], 'is_array' ) : array();
 		}
 
@@ -724,11 +730,12 @@ class Post_Venue {
 		 *
 		 * @since 6.3.0
 		 * @since 6.4.0 The arguments include 'offset', 'radius' and 'filter'.
+		 * @since 6.6.0 The arguments include 'time'.
 		 *
 		 * @param array[] $places Places as mf2 h-cards, the site's venues first.
 		 * @param float   $lat    Latitude.
 		 * @param float   $lng    Longitude.
-		 * @param array   $args   Arguments: 'limit', 'offset', 'radius', 'filter', 'local' and 'provider'.
+		 * @param array   $args   Arguments: 'limit', 'offset', 'radius', 'filter', 'local', 'provider' and 'time'.
 		 */
 		return apply_filters( 'sloc_places', array_map( array( __CLASS__, 'jf2_to_mf2' ), $cards ), $lat, $lng, $args );
 	}
@@ -738,6 +745,7 @@ class Post_Venue {
 	 *
 	 * @since 6.3.0
 	 * @since 6.4.0 Takes the search radius and a filter.
+	 * @since 6.6.0 Takes the time the search is for.
 	 *
 	 * @param float  $lat    Latitude.
 	 * @param float  $lng    Longitude.
@@ -745,9 +753,10 @@ class Post_Venue {
 	 * @param string $slug   Provider slug, or empty for the venue chain.
 	 * @param int    $radius Optional. Search radius in meters. Default 0, the sloc_venue_radius setting.
 	 * @param string $filter Optional. Text the places' names should match. Default empty, any place.
+	 * @param mixed  $time   Optional. Time the search is for. Default null, now.
 	 * @return array|WP_Error Venues under 'items', or an error. Empty without a provider.
 	 */
-	protected static function provider_places( $lat, $lng, $limit, $slug, $radius = 0, $filter = '' ) {
+	protected static function provider_places( $lat, $lng, $limit, $slug, $radius = 0, $filter = '', $time = null ) {
 		if ( is_string( $slug ) && '' !== $slug ) {
 			$provider = Loc_Config::venue_provider( $slug );
 			if ( ! $provider instanceof Venue_Provider ) {
@@ -761,9 +770,10 @@ class Post_Venue {
 				$provider->set_radius( $radius );
 			}
 			$provider->set_filter( $filter );
+			$provider->set_time( $time );
 			return $provider->nearby();
 		}
-		return Loc_Config::venue_provider() ? Sloc_Provider_Chain::venues( $lat, $lng, $limit, $radius, $filter ) : array();
+		return Loc_Config::venue_provider() ? Sloc_Provider_Chain::venues( $lat, $lng, $limit, $radius, $filter, $time ) : array();
 	}
 
 	/**

@@ -125,4 +125,29 @@ class VenueChainTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( array( 'sloc_test_fallback' ), $response['places'][0]['properties']['provider'] );
 	}
+
+	/**
+	 * The time a search is for reaches the providers, from the REST venue route and Post_Venue::places(), whether
+	 * through the chain or a provider asked for by name (#881).
+	 */
+	public function test_time() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$request = new WP_REST_Request( 'GET', '/sloc_geo/1.0/venue' );
+		$request->set_param( 'latitude', self::LAT );
+		$request->set_param( 'longitude', self::LNG );
+		rest_do_request( $request );
+		$this->assertNull( Venue_Provider_Sloc_Test::$last_time, 'Now, without a time.' );
+
+		$request->set_param( 'time', '2025-07-01T14:30:00-04:00' );
+		rest_do_request( $request );
+		$this->assertSame( '2025-07-01T18:30:00+00:00', Venue_Provider_Sloc_Test::$last_time->format( 'c' ) );
+
+		$request->set_param( 'provider', 'sloc_test' );
+		$request->set_param( 'time', '2024-01-02T03:04:05Z' );
+		rest_do_request( $request );
+		$this->assertSame( '2024-01-02T03:04:05+00:00', Venue_Provider_Sloc_Test::$last_time->format( 'c' ) );
+
+		Post_Venue::places( self::LAT, self::LNG, array( 'time' => 'nonsense' ) );
+		$this->assertNull( Venue_Provider_Sloc_Test::$last_time, 'Anything that isn\'t a time is now.' );
+	}
 }

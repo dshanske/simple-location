@@ -25,7 +25,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-venue-provider.php:701](https://github.com/dshanske/simple-location/blob/trunk/includes/class-venue-provider.php#L701)
+- [includes/class-venue-provider.php:824](https://github.com/dshanske/simple-location/blob/trunk/includes/class-venue-provider.php#L824)
 ```php
 apply_filters( 'sloc_venue_category', $match, $card )
 ```

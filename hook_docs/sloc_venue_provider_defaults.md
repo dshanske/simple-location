@@ -19,7 +19,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-venue-provider.php:170](https://github.com/dshanske/simple-location/blob/trunk/includes/class-venue-provider.php#L170)
+- [includes/class-venue-provider.php:186](https://github.com/dshanske/simple-location/blob/trunk/includes/class-venue-provider.php#L186)
 ```php
 apply_filters( 'sloc_venue_provider_defaults', $defaults )
 ```
