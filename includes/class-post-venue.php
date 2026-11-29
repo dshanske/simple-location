@@ -635,7 +635,7 @@ class Post_Venue {
 	 *
 	 * @since 6.3.0
 	 * @since 6.4.0 Takes an offset, a search radius and a filter.
-	 * @since 6.6.0 Takes the time the search is for.
+	 * @since 6.6.0 Takes the time the search is for, and leaves out the site's venues that had closed by then.
 	 *
 	 * @param float $lat  Latitude.
 	 * @param float $lng  Longitude.
@@ -706,6 +706,7 @@ class Post_Venue {
 			foreach ( $local as $place ) {
 				$links = array_merge( $links, self::venue_identifiers( $place['venue'] ) );
 			}
+			// A venue the site marked closed is still the provider's place, so that isn't offered as new either.
 			$items = array_filter(
 				$items,
 				function ( $item ) use ( $links ) {
@@ -716,6 +717,8 @@ class Post_Venue {
 			);
 		}
 
+		// A venue that had closed by the time the places are wanted for is left out; see Sloc_Venue_Status.
+		$local = array_values( array_filter( $local, fn( $place ) => ! Sloc_Venue_Status::is_closed_at( $place['venue'], $args['time'] ) ) );
 		// Nearest first, the oldest first at the same distance; a venue without coordinates last.
 		usort( $local, fn( $a, $b ) => array( $a['distance'] ?? PHP_INT_MAX, $a['venue']->ID ) <=> array( $b['distance'] ?? PHP_INT_MAX, $b['venue']->ID ) );
 		// The page of the list: the site's venues within it, then the providers' places to fill it.
@@ -858,7 +861,7 @@ class Post_Venue {
 			$items = array_values( array_filter( $items, fn( $item ) => empty( array_intersect( self::place_uids( $item ), $links ) ) ) );
 		}
 
-		$local = array_values( $local );
+		$local = array_values( array_filter( $local, fn( $place ) => ! Sloc_Venue_Status::is_closed_at( $place['venue'], $args['time'] ) ) );
 		usort( $local, fn( $a, $b ) => array( $a['venue']->post_title, $a['venue']->ID ) <=> array( $b['venue']->post_title, $b['venue']->ID ) );
 		$page   = array_slice( $local, $offset, $limit );
 		$items  = array_slice( $items, max( 0, $offset - count( $local ) ), $limit - count( $page ) );
@@ -1317,6 +1320,7 @@ class Post_Venue {
 	 * @since 6.3.0
 	 *
 	 * @since 6.4.0 Takes the visits to the venue.
+	 * @since 6.6.0 A closed venue has 'status' closed, and 'closed', the date it closed.
 	 *
 	 * @param WP_Post  $venue    Venue.
 	 * @param string   $access   'full', or 'name' for the name and links only.
@@ -1356,6 +1360,12 @@ class Post_Venue {
 		if ( ! empty( $visits['visits'] ) ) {
 			$card['visits']     = (int) $visits['visits'];
 			$card['last-visit'] = $visits['last-visit'] ?? null;
+		}
+		// A closed venue says so, as a provider's closed place does; see Sloc_Venue_Status.
+		$closed = Sloc_Venue_Status::closed_date( $venue );
+		if ( '' !== $closed ) {
+			$card['status'] = 'closed';
+			$card['closed'] = $closed;
 		}
 		return $card;
 	}

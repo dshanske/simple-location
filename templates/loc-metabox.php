@@ -123,6 +123,7 @@ if ( isset( $geodata['latitude'] ) && isset( $geodata['longitude'] ) ) {
 			<?php esc_html_e( 'Leave out of venue lists and check-in matching', 'simple-location' ); ?>
 		</label>
 		<p class="description" id="venue-exclude-description"><?php esc_html_e( 'Find Venues and Micropub clients won\'t list this venue, and check-ins won\'t be matched to it by name, link or identifier. Posts can still be given it from the Venue list, a link to its page, or its location.', 'simple-location' ); ?></p>
+		<?php Sloc_Venue_Status::fields( get_the_ID() ); ?>
 		<?php if ( ! empty( $geodata['suggested_type'] ) ) : ?>
 			<label for="venue_type_suggestion">
 				<input type="checkbox" name="venue_type_suggestion" id="venue_type_suggestion" value="1" />

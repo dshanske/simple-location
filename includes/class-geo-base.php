@@ -1495,6 +1495,14 @@ class Geo_Base {
 			if ( ! empty( $_POST['venue_type_suggestion'] ) ) {
 				Post_Venue::add_suggested_type( $post_id );
 			}
+			// The closing date, or the day a provider first reported it closed when that is confirmed.
+			Sloc_Venue_Status::save(
+				$post_id,
+				array_map(
+					fn( $value ) => sanitize_text_field( wp_unslash( $value ) ),
+					array_intersect_key( $_POST, array_flip( array( Sloc_Venue_Status::CLOSED_KEY, 'venue_closed_confirm' ) ) )
+				)
+			);
 			// Left as it is when the form has no field for it; the form sends 0 when the box is unchecked.
 			if ( isset( $_POST[ Post_Venue::EXCLUDE_KEY ] ) ) {
 				if ( rest_sanitize_boolean( sanitize_key( wp_unslash( $_POST[ Post_Venue::EXCLUDE_KEY ] ) ) ) ) {

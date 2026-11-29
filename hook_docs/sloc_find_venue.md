@@ -25,7 +25,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-post-venue.php:2275](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L2275)
+- [includes/class-post-venue.php:2285](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L2285)
 ```php
 apply_filters( 'sloc_find_venue', $venue_id, $venue )
 ```
