@@ -6,10 +6,11 @@
  */
 
 class AdminNoticeTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	public function test_markup() {
 		$this->assertSame( '<div class="notice"><p>Hello</p></div>', wp_get_admin_notice( 'Hello' ) );
-		$this->assertSame(
+		$this->assertSameHtml(
 			'<div id="message" class="notice notice-success is-dismissible inline extra" data-x="1" hidden><p>Done</p></div>',
 			wp_get_admin_notice(
 				'Done',
@@ -64,7 +65,7 @@ class AdminNoticeTest extends WP_UnitTestCase {
 		Geo_Base::bulk_action_admin_notices();
 		$html = ob_get_clean();
 		unset( $_REQUEST['bulk_lookup_location_count'] );
-		$this->assertSame( '<div id="message" class="notice notice-success is-dismissible"><p>Updated 3 posts.</p></div>', $html );
+		$this->assertSameHtml( '<div id="message" class="notice notice-success is-dismissible"><p>Updated 3 posts.</p></div>', $html );
 	}
 
 	public function test_map_cache_notice() {

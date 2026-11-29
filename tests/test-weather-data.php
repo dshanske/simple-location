@@ -13,6 +13,7 @@ use DMS\PHPUnitExtensions\ArraySubset\Assert;
  * Weather tests.
  */
 class WeatherDataTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Sample weather.
@@ -455,10 +456,10 @@ class WeatherDataTest extends WP_UnitTestCase {
 	 */
 	public function test_code_select() {
 		$options = Sloc_Weather_Data::code_select( '800' );
-		$this->assertMatchesRegularExpression( '/value="800"\s+selected/', $options );
+		$this->assertOptionSelected( $options, '800' );
 		$this->assertStringContainsString( 'value="none"', $options );
 		$echoed = $this->capture( array( 'Sloc_Weather_Data', 'code_select' ), '800', true );
-		$this->assertMatchesRegularExpression( '/value="800"\s+selected/', $echoed );
+		$this->assertOptionSelected( $echoed, '800' );
 	}
 
 	/**
@@ -644,9 +645,9 @@ class WeatherDataTest extends WP_UnitTestCase {
 		}
 
 		$options = Weather_Provider::icon_select( '' );
-		$this->assertMatchesRegularExpression( '/value="none"\s+selected/', $options );
+		$this->assertOptionSelected( $options, 'none' );
 		$this->assertSame( count( $list ) + 1, substr_count( $options, '<option' ) );
-		$this->assertMatchesRegularExpression( '/value="wi-fog"\s+selected/', $this->capture( array( 'Weather_Provider', 'icon_select' ), 'wi-fog', true ) );
+		$this->assertOptionSelected( $this->capture( array( 'Weather_Provider', 'icon_select' ), 'wi-fog', true ), 'wi-fog' );
 	}
 
 	/**

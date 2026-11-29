@@ -12,6 +12,7 @@
  * Metabox template tests.
  */
 class TemplatesTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Reset the screen and globals.
@@ -275,7 +276,7 @@ class TemplatesTest extends WP_UnitTestCase {
 			$this->edit_post( self::factory()->post->create() );
 			$output = $this->render( 'loc-metabox.php' );
 			// ClassicPress writes a bare selected attribute, WordPress selected='selected'.
-			$this->assertMatchesRegularExpression( '/<option value="' . $visibility . '"\s+selected[=>\s]/', $output, $visibility );
+			$this->assertOptionSelected( $output, $visibility, null, $visibility );
 			$this->assertStringContainsString( '<span id="location-visibility-label">' . Geo_Base::geo_public()[ $visibility ] . '</span>', $output );
 			$this->assertStringContainsString( 'id="hidden_location_visibility" value="' . $visibility . '"', $output );
 		}

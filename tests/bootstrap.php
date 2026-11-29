@@ -60,6 +60,7 @@ require __DIR__ . '/includes/class-sloc-test-exif.php';
 
 // Mocks outgoing HTTP requests for provider tests.
 require __DIR__ . '/includes/trait-sloc-http-mock.php';
+require __DIR__ . '/includes/trait-sloc-html-assertions.php';
 
 /**
  * Fails any HTTP request a test didn't mock, so tests never call live APIs.

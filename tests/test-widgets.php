@@ -9,6 +9,7 @@
  * Widget tests.
  */
 class WidgetsTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Philadelphia City Hall.
@@ -410,7 +411,7 @@ class WidgetsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'name="widget-sloc_weather_widget[2][cache_time]"', $html );
 		$this->assertMatchesRegularExpression( '/name="widget-sloc_weather_widget\[2\]\[showastro\]" id="widget-sloc_weather_widget-2-showastro" type="checkbox" value="1"\s+checked/', $html );
 		$this->assertMatchesRegularExpression( '/name="widget-sloc_weather_widget\[2\]\[showprivate\]" id="widget-sloc_weather_widget-2-showprivate" type="checkbox" value="1"\s+\/>/', $html );
-		$this->assertMatchesRegularExpression( '/<option value=[\'"]' . $user_id . '[\'"]\s+selected/', $html );
+		$this->assertOptionSelected( $html, $user_id );
 		$this->assertStringContainsString( 'Weather Person', $html );
 	}
 
@@ -629,7 +630,7 @@ class WidgetsTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertStringContainsString( '<select name="widget-sloc_station_widget[2][provider]">', $html );
-		$this->assertMatchesRegularExpression( '/<option value="nwsus"\s+selected/', $html );
+		$this->assertOptionSelected( $html, 'nwsus' );
 		foreach ( array_keys( Loc_Config::weather_providers( true ) ) as $slug ) {
 			$this->assertStringContainsString( 'value="' . $slug . '"', $html );
 		}
@@ -773,7 +774,7 @@ class WidgetsTest extends WP_UnitTestCase {
 			$class::provider_list( 'nwsus', 'provider', 'provider' );
 			$html = ob_get_clean();
 			$this->assertStringStartsWith( '<select name="provider"><option', $html, $class );
-			$this->assertMatchesRegularExpression( "/<option value=\"nwsus\"\s+selected(='selected')?>[^<]+<\\/option>/", $html, $class );
+			$this->assertOptionSelected( $html, 'nwsus', null, $class );
 		}
 	}
 

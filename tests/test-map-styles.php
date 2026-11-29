@@ -9,6 +9,7 @@
  * Map style tests.
  */
 class MapStylesTest extends WP_UnitTestCase {
+	use Sloc_HTML_Assertions;
 
 	/**
 	 * Philadelphia City Hall.
@@ -221,7 +222,8 @@ class MapStylesTest extends WP_UnitTestCase {
 			)
 		);
 		$html = ob_get_clean();
-		$this->assertMatchesRegularExpression( '#<select name="sloc_here_style"><option value=""\s+selected(=.selected.)?>Use the Map Style setting</option>#', $html );
+		$this->assertStringStartsWith( '<select name="sloc_here_style">', $html );
+		$this->assertOptionSelected( $html, '', 'Use the Map Style setting' );
 	}
 
 	/**
@@ -229,6 +231,6 @@ class MapStylesTest extends WP_UnitTestCase {
 	 */
 	public function test_kses_keeps_source() {
 		$html = '<picture><source media="(prefers-color-scheme: dark)" srcset="https://example.com/dark.png 1x" /><img src="https://example.com/map.png" alt="Map" /></picture>';
-		$this->assertStringContainsString( '<source media="(prefers-color-scheme: dark)" srcset="https://example.com/dark.png 1x" />', wp_kses( $html, Simple_Location_Plugin::kses_clean() ) );
+		$this->assertContainsHtml( '<source media="(prefers-color-scheme: dark)" srcset="https://example.com/dark.png 1x" />', wp_kses( $html, Simple_Location_Plugin::kses_clean() ) );
 	}
 }
