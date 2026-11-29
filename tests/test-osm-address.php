@@ -541,4 +541,44 @@ class OsmAddressTest extends WP_UnitTestCase {
 		$this->assertSame( 'Philadelphia', $addr['locality'] );
 		$this->assertArrayNotHasKey( 'street', $addr );
 	}
+
+	/**
+	 * An answer without a country, just across a border, gets the country its timezone and nearest place agree on,
+	 * not the simplified borders' (#888).
+	 */
+	public function test_missing_country_near_border() {
+		$parse = function ( $latitude, $longitude ) {
+			$provider = new Geo_Provider_Nominatim(
+				array(
+					'latitude'  => $latitude,
+					'longitude' => $longitude,
+				)
+			);
+			$method   = new ReflectionMethod( $provider, 'osm_address' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$method->setAccessible( true );
+			}
+			return $method->invoke(
+				$provider,
+				array(
+					'address' => array(
+						'house_number' => '6',
+						'road'         => 'Kovačeva Mahala',
+					),
+				)
+			);
+		};
+		// In Serbia, near Bosilegrad; the simplified borders say Bulgaria.
+		$this->assertSame( 'BG', Sloc_Offline_Geo::country( 42.549767, 22.480773 ), 'The case this covers.' );
+		$this->assertSame( 'RS', $parse( 42.549767, 22.480773 )['country-code'] );
+		$this->assertSame( 'Serbia', $parse( 42.549767, 22.480773 )['country-name'] );
+
+		// Inside Bulgaria, all three agree.
+		$this->assertSame( 'BG', $parse( 42.6977, 23.3219 )['country-code'] );
+		// Kerkrade, Netherlands, which the simplified borders put in Germany.
+		$this->assertSame( 'DE', Sloc_Offline_Geo::country( 50.8655, 6.0628 ) );
+		$this->assertSame( 'NL', $parse( 50.8655, 6.0628 )['country-code'] );
+		// A US state server without a country boundary.
+		$this->assertSame( 'US', $parse( 27.3238547, -81.4180924 )['country-code'] );
+	}
 }

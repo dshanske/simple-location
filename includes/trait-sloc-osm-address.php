@@ -56,8 +56,9 @@ trait Sloc_OSM_Address {
 
 		$country_code = strtoupper( $address['country_code'] ?? '' );
 		if ( '' === $country_code ) {
-			// A server built from extracts smaller than a country, such as US states, has no country boundary.
-			$country_code = self::country_for_location( $latitude, $longitude );
+			// A server built from extracts smaller than a country, such as US states, has no country boundary; and an
+			// extract's data across its border has none for the neighbour.
+			$country_code = self::osm_missing_country( $latitude, $longitude );
 		}
 		if ( '' === $country_code && class_exists( 'Sloc_Offline_Geo' ) ) {
 			// Small islands and coastal waters can fall outside the bundled country borders.
@@ -155,6 +156,36 @@ trait Sloc_OSM_Address {
 			$addr['country-name'] = self::country_name( $country_code );
 		}
 		return array_filter( $addr );
+	}
+
+	/**
+	 * Returns the country of a location whose answer has none.
+	 *
+	 * The bundled country borders are simplified, and can be kilometres off. An answer without a country often comes
+	 * from just across a border, from the part of a neighbouring country an extract includes, so the borders get a
+	 * second opinion: the country of the location's timezone, from more detailed boundaries, and that of the nearest
+	 * bundled place. Only when both of those name the same other country is it used, so neither overrides the
+	 * borders alone.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param float $latitude  Latitude.
+	 * @param float $longitude Longitude.
+	 * @return string Two-letter country code, or an empty string.
+	 */
+	protected static function osm_missing_country( $latitude, $longitude ) {
+		$country = self::country_for_location( $latitude, $longitude );
+		if ( '' === $country || ! class_exists( 'Sloc_Offline_Geo' ) ) {
+			return $country;
+		}
+		$zone  = Sloc_Offline_Geo::timezone_country( Sloc_Offline_Geo::timezone( $latitude, $longitude ) );
+		$place = Sloc_Offline_Geo::place( $latitude, $longitude );
+		$near  = $place ? (string) $place['country'] : '';
+		if ( '' !== $zone && $zone === $near && $zone !== $country ) {
+			// With the site's country choices, as country_for_location() applies them.
+			return Sloc_Address_Finisher::country( $zone, $latitude, $longitude );
+		}
+		return $country;
 	}
 
 	/**
