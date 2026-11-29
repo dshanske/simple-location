@@ -68,6 +68,14 @@
 			flex-wrap: wrap;
 			gap: 0.25em 0.5em;
 		}
+
+		// Places inside a place listed above them.
+		.sloc-places-children {
+			border-left: 1px dashed #c3c4c7;
+			flex-basis: 100%;
+			margin-left: 0.5em;
+			padding-left: 0.75em;
+		}
 	}
 
 	.sloc-place-badge {

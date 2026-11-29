@@ -329,6 +329,8 @@ class Geo_Base {
 					/* translators: %s: Distance in meters. */
 					'meters'    => __( '%s m', 'simple-location' ),
 					'closed'    => __( 'Closed', 'simple-location' ),
+					// The point is inside the place's outline, which can be wrong, so it is only a hint.
+					'inside'    => __( 'Possibly here', 'simple-location' ),
 				),
 			);
 

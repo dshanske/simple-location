@@ -122,6 +122,8 @@ class SettingsTest extends WP_UnitTestCase {
 		Simple_Location_Plugin::deactivate();
 		$this->assertSame( 1, $flushed );
 		remove_action( 'generate_rewrite_rules', $count );
+		// The global rewrite object outlives the test; later tests expect plain permalinks.
+		$this->set_permalink_structure( '' );
 	}
 
 	/**

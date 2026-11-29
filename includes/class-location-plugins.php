@@ -458,11 +458,17 @@ class Location_Plugins {
 	 * places; `offset`, how many places at the start of the list to skip, as proposed for list queries in
 	 * https://github.com/indieweb/micropub-extensions/issues/36; `radius`, the search radius in meters, which
 	 * providers that don't take one ignore; `filter`, text the places' names should match, as proposed in
-	 * https://github.com/indieweb/micropub-extensions/issues/34; and `local`, to list only the site's venues. It
-	 * answers with the places as mf2 h-cards under `places`; see Post_Venue::places().
+	 * https://github.com/indieweb/micropub-extensions/issues/34; `local`, to list only the site's venues; and `time`,
+	 * the time the places are wanted for in ISO 8601, such as a backdated post's, so providers that know opening hours
+	 * rank the places open then higher and include places that have since closed. It answers with the places as mf2
+	 * h-cards under `places`; see Post_Venue::places().
+	 *
+	 * With `within`, a site venue's page or a place's identifier from an earlier answer, it lists the places inside that
+	 * venue instead, and needs no location; see Post_Venue::places_within(). `radius` doesn't apply.
 	 *
 	 * @since 6.3.0 Replaces the experimental `q=geo` query.
 	 * @since 6.4.0 Takes `offset`, `radius` and `filter`.
+	 * @since 6.6.0 Takes `time` and `within`.
 	 *
 	 * @param array|WP_Error $resp  The response before filtering.
 	 * @param array          $input The Micropub input.
@@ -480,13 +486,17 @@ class Location_Plugins {
 		if ( 'places' !== $query ) {
 			return $resp;
 		}
-		$coords = self::micropub_coordinates( $input );
-		if ( ! $coords ) {
-			return new WP_Error( 'invalid_request', __( 'The places query needs a location, as lat and lon or a geo URI.', 'simple-location' ), array( 'status' => 400 ) );
+		$within = ( is_string( $input['within'] ?? null ) && '' !== trim( $input['within'] ) ) ? trim( $input['within'] ) : '';
+		$coords = '' === $within ? self::micropub_coordinates( $input ) : null;
+		if ( '' === $within && ! $coords ) {
+			return new WP_Error( 'invalid_request', __( 'The places query needs a location, as lat and lon or a geo URI, or a venue as within.', 'simple-location' ), array( 'status' => 400 ) );
 		}
 		$args = array(
 			'local' => is_scalar( $input['local'] ?? null ) && rest_sanitize_boolean( $input['local'] ),
 		);
+		if ( is_string( $input['time'] ?? null ) ) {
+			$args['time'] = sanitize_text_field( $input['time'] );
+		}
 		foreach ( array( 'limit', 'offset', 'radius' ) as $key ) {
 			if ( is_scalar( $input[ $key ] ?? null ) && is_numeric( $input[ $key ] ) ) {
 				$args[ $key ] = $input[ $key ];
@@ -494,6 +504,13 @@ class Location_Plugins {
 		}
 		if ( is_string( $input['filter'] ?? null ) ) {
 			$args['filter'] = $input['filter'];
+		}
+		if ( '' !== $within ) {
+			$places = Post_Venue::places_within( $within, $args );
+			if ( is_wp_error( $places ) ) {
+				return new WP_Error( 'invalid_request', $places->get_error_message(), array( 'status' => 400 ) );
+			}
+			return array( 'places' => $places );
 		}
 		return array(
 			'places' => Post_Venue::places( $coords[0], $coords[1], $args ),

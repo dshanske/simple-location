@@ -55,6 +55,12 @@
   flex-wrap: wrap;
   gap: 0.25em 0.5em;
 }
+.sloc-places .sloc-places-group .sloc-places-children {
+  border-left: 1px dashed #c3c4c7;
+  flex-basis: 100%;
+  margin-left: 0.5em;
+  padding-left: 0.75em;
+}
 .sloc-places .sloc-place-badge {
   background: #f0f0f1;
   border-radius: 3px;
