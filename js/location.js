@@ -73,8 +73,14 @@ jQuery( document ).ready( function( $ ) {
 		}
 	);
 	let time = '';
-	function lookupLocation() {
-		const attemptedDate = DateTime.fromObject(
+
+	/**
+	 * Returns the post's date as set in the editor.
+	 *
+	 * @return {DateTime} Date, in the site's timezone.
+	 */
+	function postDate() {
+		return DateTime.fromObject(
 			{
 				year: $( '#aa' ).val(),
 				month: $( '#mm' ).val(),
@@ -85,6 +91,10 @@ jQuery( document ).ready( function( $ ) {
 				zone: $( '#timezone_default' ).val(),
 			}
 		);
+	}
+
+	function lookupLocation() {
+		const attemptedDate = postDate();
 		const options = {
 			enableHighAccuracy: true,
 			maximumAge: 600000,
@@ -161,6 +171,23 @@ jQuery( document ).ready( function( $ ) {
 	}
 
 	/**
+	 * Returns the venue search query: the location, and the post's date when it is set in the past, so providers
+	 * that know opening hours can rank the places open then, and include places that have since closed.
+	 *
+	 * @param {string} latitude  Latitude.
+	 * @param {string} longitude Longitude.
+	 * @return {Object} Query.
+	 */
+	function placesQuery( latitude, longitude ) {
+		const query = { latitude, longitude };
+		const date = postDate();
+		if ( date.isValid && date < currentDate ) {
+			query.time = date.toISO();
+		}
+		return query;
+	}
+
+	/**
 	 * Lists the places near the latitude and longitude: the site's venues, then each provider's (#815).
 	 */
 	function findVenues() {
@@ -179,10 +206,7 @@ jQuery( document ).ready( function( $ ) {
 			beforeSend( xhr ) {
 				xhr.setRequestHeader( 'X-WP-Nonce', slocOptions.api_nonce );
 			},
-			data: {
-				latitude,
-				longitude,
-			},
+			data: placesQuery( latitude, longitude ),
 			success( response ) {
 				renderPlaces( response );
 			},
@@ -232,6 +256,9 @@ jQuery( document ).ready( function( $ ) {
 				const details = [ placeValue( place, 'street-address' ) || placeValue( place, 'label' ) ];
 				if ( '' !== placeValue( place, 'distance' ) ) {
 					details.push( slocOptions.places.meters.replace( '%s', placeValue( place, 'distance' ) ) );
+				}
+				if ( '' !== placeValue( place, 'status' ) ) {
+					details.push( slocOptions.places.closed );
 				}
 				const detail = details.filter( Boolean ).join( ', ' );
 				if ( detail ) {

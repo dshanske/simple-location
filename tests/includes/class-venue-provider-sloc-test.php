@@ -46,6 +46,13 @@ class Venue_Provider_Sloc_Test extends Venue_Provider {
 	public static $last_filter = null;
 
 	/**
+	 * Time of the last lookup.
+	 *
+	 * @var DateTimeImmutable|null
+	 */
+	public static $last_time = null;
+
+	/**
 	 * Storage level returned by storage().
 	 *
 	 * @var string
@@ -68,6 +75,7 @@ class Venue_Provider_Sloc_Test extends Venue_Provider {
 		static::$last_limit  = null;
 		static::$last_radius = null;
 		static::$last_filter = null;
+		static::$last_time   = null;
 		static::$storage     = Venue_Provider::STORAGE_FULL;
 		static::$cache_time  = 0;
 	}
@@ -111,6 +119,7 @@ class Venue_Provider_Sloc_Test extends Venue_Provider {
 		static::$last_limit  = $this->limit;
 		static::$last_radius = $this->radius;
 		static::$last_filter = $this->filter;
+		static::$last_time   = $this->time;
 		if ( null !== static::$result ) {
 			return static::$result;
 		}

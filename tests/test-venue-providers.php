@@ -1454,4 +1454,89 @@ class VenueProvidersTest extends WP_UnitTestCase {
 			);
 		}
 	}
+
+	/**
+	 * A venue search can be for a time, such as a post's date: taken as UTC, with places that have since closed
+	 * included a week or more after it, and cached apart only by providers that use it (#881).
+	 */
+	public function test_search_time() {
+		$this->assertNull( Venue_Provider::sanitize_time( null ) );
+		$this->assertNull( Venue_Provider::sanitize_time( '' ) );
+		$this->assertNull( Venue_Provider::sanitize_time( 'not a date' ) );
+		$this->assertNull( Venue_Provider::sanitize_time( array() ) );
+		$this->assertNull( Venue_Provider::sanitize_time( str_repeat( '1', 65 ) ) );
+		$this->assertSame( '2025-07-01T18:30:00+00:00', Venue_Provider::sanitize_time( '2025-07-01T14:30:00-04:00' )->format( 'c' ) );
+		$this->assertSame( '2025-07-01T18:30:00+00:00', Venue_Provider::sanitize_time( 1751394600 )->format( 'c' ) );
+		$this->assertSame( '2025-07-01T18:30:00+00:00', Venue_Provider::sanitize_time( '1751394600' )->format( 'c' ) );
+		$this->assertSame( '2025-07-01T18:30:00+00:00', Venue_Provider::sanitize_time( new DateTime( '2025-07-01 20:30', new DateTimeZone( 'Europe/Berlin' ) ) )->format( 'c' ) );
+		update_option( 'timezone_string', 'America/New_York' );
+		$this->assertSame( '2025-07-01T18:30:00+00:00', Venue_Provider::sanitize_time( '2025-07-01 14:30' )->format( 'c' ), 'Without an offset, the site\'s timezone.' );
+		update_option( 'timezone_string', '' );
+
+		$provider = $this->provider( 'Venue_Provider_Overpass' );
+		$this->assertNull( $provider->get_time() );
+		$this->assertFalse( $provider->include_closed(), 'Now.' );
+		$provider->set_time( time() - DAY_IN_SECONDS );
+		$this->assertFalse( $provider->include_closed(), 'Yesterday.' );
+		$provider->set_time( time() - Venue_Provider::CLOSED_AFTER - 60 );
+		$this->assertTrue( $provider->include_closed(), 'More than a week ago.' );
+		add_filter( 'sloc_venue_include_closed', '__return_false' );
+		$this->assertFalse( $provider->include_closed() );
+		remove_filter( 'sloc_venue_include_closed', '__return_false' );
+
+		// The local time at the location.
+		$local = new ReflectionMethod( 'Venue_Provider', 'local_time' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$local->setAccessible( true );
+		}
+		$provider->set_time( '2025-07-01T18:30:00Z' );
+		$this->assertSame( '2025-07-01T14:30:00-04:00', $local->invoke( $provider )->format( 'c' ) );
+		$provider->set_time( null );
+		$this->assertNull( $local->invoke( $provider ) );
+
+		// Only a provider that uses the time caches searches at different times apart.
+		$key = new ReflectionMethod( 'Venue_Provider', 'cache_key' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$key->setAccessible( true );
+		}
+		$now = $key->invoke( $provider );
+		$provider->set_time( '2025-07-01T18:30:00Z' );
+		$this->assertSame( $now, $key->invoke( $provider ), 'Overpass doesn\'t use the time.' );
+		$thereabouts = $this->provider( 'Venue_Provider_Thereabouts' );
+		$now         = $key->invoke( $thereabouts );
+		$thereabouts->set_time( '2025-07-01T18:30:00Z' );
+		$past = $key->invoke( $thereabouts );
+		$this->assertNotSame( $now, $past );
+		$thereabouts->set_time( '2025-07-01T18:59:00Z' );
+		$this->assertSame( $past, $key->invoke( $thereabouts ), 'The same hour.' );
+		$thereabouts->set_time( '2025-07-01T19:00:00Z' );
+		$this->assertNotSame( $past, $key->invoke( $thereabouts ) );
+	}
+
+	/**
+	 * Thereabouts is asked for the local time at the location, to rank places closed then lower, and for places
+	 * that have since closed when the time is a week or more ago; a closed place keeps its status (#881).
+	 */
+	public function test_thereabouts_time() {
+		update_option( 'sloc_thereabouts_url', 'https://venues.example.com' );
+		$fixture                       = $this->fixture( 'venue/thereabouts-nearby.json' );
+		$fixture['items'][0]['status'] = 'closed';
+		$this->mock_http( array( 'venues.example.com/v1/nearby' => array( 'body' => $fixture ) ) );
+
+		$provider = $this->provider( 'Venue_Provider_Thereabouts' );
+		$provider->reverse_lookup();
+		$this->assertArrayNotHasKey( 'at', $this->last_request()['query'] );
+		$this->assertArrayNotHasKey( 'closed', $this->last_request()['query'] );
+
+		$provider->set_time( '2025-07-01T18:30:00Z' );
+		$items = $provider->reverse_lookup()['items'];
+		$this->assertSame( '2025-07-01T14:30', $this->last_request()['query']['at'], 'Philadelphia\'s local time.' );
+		$this->assertSame( '1', $this->last_request()['query']['closed'] );
+		$this->assertSame( 'closed', $items[0]['status'] );
+
+		$provider->set_time( time() - HOUR_IN_SECONDS );
+		$provider->reverse_lookup();
+		$this->assertArrayHasKey( 'at', $this->last_request()['query'] );
+		$this->assertArrayNotHasKey( 'closed', $this->last_request()['query'], 'Not for a recent time.' );
+	}
 }

@@ -82,6 +82,14 @@ abstract class Venue_Provider extends Sloc_Provider {
 	const CACHE_TIME = 600;
 
 	/**
+	 * Seconds before now a search's time must be for places that have since closed to be included.
+	 *
+	 * @since 6.6.0
+	 * @var int
+	 */
+	const CLOSED_AFTER = WEEK_IN_SECONDS;
+
+	/**
 	 * Search radius in meters.
 	 *
 	 * @since 6.1.0
@@ -104,6 +112,14 @@ abstract class Venue_Provider extends Sloc_Provider {
 	 * @var string
 	 */
 	protected $filter = '';
+
+	/**
+	 * Time the search is for, such as a post's date, or null for now.
+	 *
+	 * @since 6.6.0
+	 * @var DateTimeImmutable|null
+	 */
+	protected ?DateTimeImmutable $time = null;
 
 	/**
 	 * Timezone.
@@ -284,6 +300,11 @@ abstract class Venue_Provider extends Sloc_Provider {
 		$search = array( $this->slug, round( (float) $this->latitude, 4 ), round( (float) $this->longitude, 4 ), $this->radius, $this->limit, get_bloginfo( 'language' ) );
 		if ( '' !== $this->filter ) {
 			$search[] = $this->filter;
+		}
+		if ( $this->time && $this->uses_time() ) {
+			// Searches in the same hour share a key.
+			$search[] = $this->time->format( 'Y-m-d\\TH' );
+			$search[] = $this->include_closed();
 		}
 		return 'sloc_venues_' . md5( wp_json_encode( $search ) );
 	}
@@ -491,6 +512,108 @@ abstract class Venue_Provider extends Sloc_Provider {
 			return '';
 		}
 		return trim( mb_substr( sanitize_text_field( (string) $value ), 0, 100 ) );
+	}
+
+	/**
+	 * Sets the time the search is for, such as a post's date, so a provider that knows opening hours can rank the
+	 * places open then higher, and include places that have since closed for a time in the past.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param mixed $time Time; see sanitize_time(). Null, or anything that isn't a time, for now.
+	 */
+	public function set_time( $time ) {
+		$this->time = self::sanitize_time( $time );
+	}
+
+	/**
+	 * Returns the time the search is for.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @return DateTimeImmutable|null Time, in UTC, or null for now.
+	 */
+	public function get_time() {
+		return $this->time;
+	}
+
+	/**
+	 * Sanitizes a search time.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param mixed $value A DateTimeInterface, a Unix timestamp, or a date and time in a format PHP reads, such as
+	 *                     ISO 8601. A time without an offset is taken as the site's timezone.
+	 * @return DateTimeImmutable|null Time in UTC, or null for anything that isn't a time.
+	 */
+	public static function sanitize_time( $value ) {
+		if ( $value instanceof DateTimeInterface ) {
+			$time = DateTimeImmutable::createFromFormat( 'U', (string) $value->getTimestamp() );
+		} elseif ( is_int( $value ) || ( is_string( $value ) && preg_match( '/^-?[0-9]{1,12}$/', $value ) ) ) {
+			$time = DateTimeImmutable::createFromFormat( 'U', (string) $value );
+		} elseif ( is_string( $value ) && '' !== trim( $value ) && strlen( $value ) <= 64 ) {
+			try {
+				$time = new DateTimeImmutable( trim( $value ), wp_timezone() );
+			} catch ( Exception $e ) {
+				$time = false;
+			}
+		} else {
+			$time = false;
+		}
+		return $time ? $time->setTimezone( new DateTimeZone( 'UTC' ) ) : null;
+	}
+
+	/**
+	 * Whether the provider's service uses the search time, so searches at different times are cached apart.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @return bool Default false.
+	 */
+	protected function uses_time() {
+		return false;
+	}
+
+	/**
+	 * Returns the search time as the local time at the location, such as for opening hours.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @return DateTimeImmutable|null Time in the location's timezone, or in UTC when the location has none; null
+	 *                                without a search time.
+	 */
+	protected function local_time() {
+		if ( ! $this->time ) {
+			return null;
+		}
+		$timezone = is_numeric( $this->latitude ) && is_numeric( $this->longitude ) ? Loc_Timezone::timezone_for_location( $this->latitude, $this->longitude ) : null;
+		if ( $timezone && $timezone->timezone instanceof DateTimeZone ) {
+			return $this->time->setTimezone( $timezone->timezone );
+		}
+		return $this->time;
+	}
+
+	/**
+	 * Whether places that have since closed should be included: when the search is for a time at least
+	 * CLOSED_AFTER seconds ago, such as a backdated post or an import.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @return bool
+	 */
+	public function include_closed() {
+		$closed = $this->time && $this->time->getTimestamp() <= time() - self::CLOSED_AFTER;
+		/**
+		 * Filters whether a venue search includes places that have since closed, for providers that know them.
+		 *
+		 * @since 6.6.0
+		 *
+		 * @param bool                   $closed   Whether to include them. By default, when the search is for a time
+		 *                                         a week or more ago.
+		 * @param DateTimeImmutable|null $time     Time the search is for, or null for now.
+		 * @param Venue_Provider         $provider Venue provider.
+		 */
+		return (bool) apply_filters( 'sloc_venue_include_closed', $closed, $this->time, $this );
 	}
 
 	/**

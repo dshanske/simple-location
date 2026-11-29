@@ -181,6 +181,17 @@ class Venue_Provider_Thereabouts extends Venue_Provider {
 	}
 
 	/**
+	 * Uses the search time: opening hours, and places that have since closed.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @return bool True.
+	 */
+	protected function uses_time() {
+		return true;
+	}
+
+	/**
 	 * Returns the language to ask for names in: the site's.
 	 *
 	 * @since 6.6.0
@@ -195,7 +206,9 @@ class Venue_Provider_Thereabouts extends Venue_Provider {
 	/**
 	 * Returns the places near the location, best first.
 	 *
-	 * The key is sent in an Authorization header, so it stays out of the server's request logs.
+	 * The key is sent in an Authorization header, so it stays out of the server's request logs. With a search time,
+	 * it is sent as the local time at the location, so places closed then rank lower, and places that have since
+	 * closed are included for a time a week or more ago; see include_closed().
 	 *
 	 * @since 6.6.0
 	 *
@@ -221,6 +234,14 @@ class Venue_Provider_Thereabouts extends Venue_Provider {
 		$language = self::language();
 		if ( '' !== $language ) {
 			$query['lang'] = $language;
+		}
+		$local = $this->local_time();
+		if ( $local ) {
+			// Places closed then rank lower.
+			$query['at'] = $local->format( 'Y-m-d\\TH:i' );
+		}
+		if ( $this->include_closed() ) {
+			$query['closed'] = 1;
 		}
 		$headers = empty( $this->api ) ? null : array( 'Authorization' => 'Bearer ' . $this->api );
 		$json    = $this->fetch_json( $this->server . '/v1/nearby', $query, $headers );

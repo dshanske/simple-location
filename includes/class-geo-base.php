@@ -328,6 +328,7 @@ class Geo_Base {
 					'failed'    => __( 'The venues could not be found.', 'simple-location' ),
 					/* translators: %s: Distance in meters. */
 					'meters'    => __( '%s m', 'simple-location' ),
+					'closed'    => __( 'Closed', 'simple-location' ),
 				),
 			);
 

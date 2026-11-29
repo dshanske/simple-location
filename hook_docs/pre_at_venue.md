@@ -29,7 +29,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-post-venue.php:1374](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L1374)
+- [includes/class-post-venue.php:1384](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L1384)
 ```php
 apply_filters( 'pre_at_venue', null, $lat, $lng )
 ```

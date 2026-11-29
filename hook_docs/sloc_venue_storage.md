@@ -29,7 +29,7 @@ add_filter(
 
 ## Files
 
-- [includes/class-post-venue.php:1583](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L1583)
+- [includes/class-post-venue.php:1593](https://github.com/dshanske/simple-location/blob/trunk/includes/class-post-venue.php#L1593)
 ```php
 apply_filters( 'sloc_venue_storage', $storage, $venue )
 ```
