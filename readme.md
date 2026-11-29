@@ -4,7 +4,7 @@
 **Tags:** geolocation, timezones, maps, location, weather \
 **Requires at least:** 6.2 \
 **Tested up to:** 7.1 \
-**Stable tag:** 6.5.0 \
+**Stable tag:** 6.6.0 \
 **Requires PHP:** 7.4 \
 **License:** GPLv2 or later \
 **License URI:** http://www.gnu.org/licenses/gpl-2.0.html
@@ -511,6 +511,10 @@ Developers can refresh the station, airport, airline, border, place and address 
 
 ## Upgrade Notice
 
+### 6.6.0
+
+Adds a Thereabouts venue provider, venues inside venues, a closing date for venues, and a Test button for each provider on the API Keys page. Compass's server URL and token move to Location History on the user profile; nothing needs entering again.
+
 ### 6.5.0
 
 Adds Traccar Geocoder and an Offline provider. Addresses follow each country's conventions: house number order, region and names in your site's language. Tools > Location Repair brings older location data up to date; preview before repairing.
@@ -540,6 +544,21 @@ The Met Office provider has been removed; if you used it, choose another weather
 Requires PHP 7.4, WordPress 6.2 or ClassicPress 2.7. The Bing providers and MapQuest elevation have been removed because their services were retired; if you used one, choose another provider in Settings. Many fixes to location visibility and permissions.
 
 ## Changelog
+
+### 6.6.0 ( 2026-11-29 )
+
+* Add a Thereabouts venue provider, for your own venue server of OpenStreetMap and Overture Maps places, and mention Geogrist, which builds its databases and Traccar Geocoder indexes (#881)
+* Search for venues at the post's time: a backdated post sends its date, so a provider that knows opening hours ranks the places open then higher, and for a week or more ago lists places that have since closed (#881)
+* Mark the places a location may be inside as Possibly here in Find Venues, only as a hint, and list places under the place they are inside (#881)
+* Give a new venue inside one of your venues that venue as its parent, which you can change; a parent venue is never created (#881)
+* Keep every identifier a provider gives a place, so a venue is still found when one of them changes (#881)
+* Add within, to list the places inside a venue, and time to Micropub q=places, and within to the sloc_geo/1.0/venue REST route (#881)
+* Add a Closed On date to venues: a closed venue keeps its posts, says when it closed, and is only listed for posts from before then; Check with Venue Provider asks a provider such as Thereabouts, but never closes a venue for you (#881)
+* Add a Test button for each provider on the API Keys page, which runs one request and shows the result (#879)
+* Move Compass's server URL and token to Location History on the user profile, like Dawarich and GeoPulse; they are no longer contact methods, which themes can show (#880)
+* Name towns not written in Latin letters in English on an English site, such as Sofia for София, keeping the provider's name (#869)
+* Fix a missing country near a border coming from the simplified borders when the timezone and the nearest town agree on another country (#888)
+* Fix Irish electoral divisions, such as Tallaght-Kiltipper DED 1986, shown as the neighbourhood (#889)
 
 ### 6.5.0 ( 2026-11-26 )
 
