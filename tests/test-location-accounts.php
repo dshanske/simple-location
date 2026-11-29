@@ -346,7 +346,7 @@ class LocationAccountsTest extends WP_UnitTestCase {
 		$user = get_userdata( $this->user_id );
 
 		update_option( 'sloc_geolocation_provider', 'geopulse' );
-		$this->assertSame( array( 'geopulse', 'dawarich' ), array_map( fn( $provider ) => $provider->get_slug(), Location_Provider_Account::account_providers() ) );
+		$this->assertSame( array( 'geopulse', 'compass', 'dawarich' ), array_map( fn( $provider ) => $provider->get_slug(), Location_Provider_Account::account_providers() ) );
 		ob_start();
 		Location_Provider_Account::user_profiles( $user );
 		$html = ob_get_clean();

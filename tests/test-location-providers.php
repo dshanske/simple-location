@@ -461,13 +461,76 @@ class LocationProvidersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Compass adds its URL and key fields to the user profile.
+	 * Compass is a location history account: under Location History on the profile, with its token never printed, and
+	 * no longer a contact method, which themes can show publicly (#880).
 	 */
-	public function test_compass_profile_fields() {
-		$fields = Location_Provider_Compass::user_contactmethods( array() );
-		$this->assertArrayHasKey( 'compass_api', $fields );
-		$this->assertArrayHasKey( 'compass_url', $fields );
-		$this->assertSame( 12, has_filter( 'user_contactmethods', array( 'Location_Provider_Compass', 'user_contactmethods' ) ) );
+	public function test_compass_profile() {
+		update_option( 'sloc_geolocation_provider', 'compass' );
+		$this->assertInstanceOf( 'Location_Provider_Account', new Location_Provider_Compass() );
+		$this->assertFalse( has_filter( 'user_contactmethods', array( 'Location_Provider_Compass', 'user_contactmethods' ) ) );
+		$this->assertArrayNotHasKey( 'compass_api', wp_get_user_contact_methods( get_userdata( $this->user_id ) ) );
+		$this->assertArrayNotHasKey( 'compass_url', wp_get_user_contact_methods( get_userdata( $this->user_id ) ) );
+		$this->assertContains( 'compass', array_map( fn( $provider ) => $provider->get_slug(), Location_Provider_Account::account_providers() ) );
+
+		ob_start();
+		Location_Provider_Account::user_profiles( get_userdata( $this->user_id ) );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'id="sloc-account-compass" open', $html, 'In use, so open.' );
+		$this->assertStringContainsString( 'value="https://compass.example.com"', $html );
+		$this->assertStringContainsString( 'type="password" name="compass_api" id="compass_api" value=""', $html );
+		$this->assertStringContainsString( 'name="compass_api_remove"', $html );
+		$this->assertStringNotContainsString( 'TOKEN', $html );
+
+		$this->setExpectedDeprecated( 'Location_Provider_Compass::user_contactmethods' );
+		$this->assertSame( array( 'twitter' => 'Twitter' ), Location_Provider_Compass::user_contactmethods( array( 'twitter' => 'Twitter' ) ) );
+	}
+
+	/**
+	 * Compass saves through the shared profile code: the nonce, the URL cleaned, the token kept or removed (#880).
+	 */
+	public function test_compass_save_profile() {
+		$_POST = array(
+			'compass_account_nonce' => wp_create_nonce( 'compass_account' ),
+			'compass_url'           => ' https://compass.example.org/ ',
+			'compass_api'           => '',
+		);
+		Location_Provider_Compass::save_user_profile( $this->user_id );
+		$this->assertSame( 'https://compass.example.org', get_user_meta( $this->user_id, 'compass_url', true ) );
+		$this->assertSame( 'TOKEN', get_user_meta( $this->user_id, 'compass_api', true ), 'An empty field keeps the token.' );
+
+		$_POST['compass_api_remove'] = '1';
+		Location_Provider_Compass::save_user_profile( $this->user_id );
+		$this->assertSame( '', get_user_meta( $this->user_id, 'compass_api', true ) );
+
+		// Not without the nonce.
+		$_POST = array( 'compass_api' => 'EVIL' );
+		Location_Provider_Compass::save_user_profile( $this->user_id );
+		$_POST = array();
+		$this->assertSame( '', get_user_meta( $this->user_id, 'compass_api', true ) );
+	}
+
+	/**
+	 * A URL saved with a trailing slash by the old contact field still works, and a token with & or + is encoded in
+	 * both requests (#880).
+	 */
+	public function test_compass_url_and_token() {
+		update_user_meta( $this->user_id, 'compass_url', 'https://compass.example.com/' );
+		update_user_meta( $this->user_id, 'compass_api', 'a&b+c' );
+		$this->mock_http( array( 'compass.example.com' => array( 'body' => $this->fixture( 'location/compass-last.json' ) ) ) );
+		( new Location_Provider_Compass() )->retrieve();
+		$request = $this->last_request();
+		$this->assertSame( 'https://compass.example.com/api/last/', $request['base'] );
+		$this->assertSame( 'a&b+c', $request['query']['token'] );
+
+		$this->mock_http( array( 'compass.example.com' => array( 'body' => array( 'linestring' => array( 'coordinates' => array( array( -75.1, 39.9 ) ) ) ) ) ) );
+		$points  = ( new Location_Provider_Compass() )->query( '2025-07-01 10:00', '2025-07-01 12:00' );
+		$request = $this->last_request();
+		$this->assertSame( 'https://compass.example.com/api/query/', $request['base'] );
+		$this->assertSame( 'a&b+c', $request['query']['token'] );
+		$this->assertSame( array( array( -75.1, 39.9 ) ), $points );
+
+		delete_user_meta( $this->user_id, 'compass_api' );
+		$this->assertNull( ( new Location_Provider_Compass() )->query( '2025-07-01 10:00', '2025-07-01 12:00' ) );
 	}
 
 	/**
