@@ -11,9 +11,13 @@ defined( 'ABSPATH' ) || exit;
  * Location Provider using Compass.
  * https://github.com/aaronpk/compass
  *
+ * Each user enters their Compass URL and the token of the database to read under Location History on their profile,
+ * as for the other location history services; see Location_Provider_Account.
+ *
  * @since 1.0.0
+ * @since 6.6.0 A location history account, set up under Location History instead of as contact methods.
  */
-class Location_Provider_Compass extends Location_Provider {
+class Location_Provider_Compass extends Location_Provider_Account {
 
 	/**
 	 * Constructor.
@@ -28,21 +32,30 @@ class Location_Provider_Compass extends Location_Provider {
 		$this->url         = 'https://github.com/aaronpk/compass';
 		$this->description = __( 'If you have an instance of Compass, you can retrieve your current or historical location from it', 'simple-location' );
 		parent::__construct( $args );
-		$this->background = true;
-		add_filter( 'user_contactmethods', array( get_called_class(), 'user_contactmethods' ), 12 );
 	}
 
 	/**
-	 * Adds the Compass API key and URL fields to user profiles.
+	 * Returns the description of the API key field.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @return string Description.
+	 */
+	protected function get_key_description() {
+		return __( 'The read token of the Compass database to use, from the database\'s settings in Compass.', 'simple-location' );
+	}
+
+	/**
+	 * Formerly added the Compass fields to user profiles as contact methods, which themes can show publicly.
 	 *
 	 * @since 4.0.0
+	 * @deprecated 6.6.0 The fields are under Location History; see Location_Provider_Account::user_profile().
 	 *
 	 * @param string[] $profile_fields Contact methods, keyed by meta key.
-	 * @return string[] Contact methods.
+	 * @return string[] Contact methods, unchanged.
 	 */
 	public static function user_contactmethods( $profile_fields ) {
-		$profile_fields['compass_api'] = __( 'Compass API Key', 'simple-location' );
-		$profile_fields['compass_url'] = __( 'Compass URL', 'simple-location' );
+		_deprecated_function( __METHOD__, '6.6.0', 'Location_Provider_Account::user_profile()' );
 		return $profile_fields;
 	}
 
@@ -66,64 +79,10 @@ class Location_Provider_Compass extends Location_Provider {
 	}
 
 	/**
-	 * Returns the user whose Compass account to use.
-	 *
-	 * That is the user set with set_user(), or the current user if none was set. Compass holds a person's
-	 * location history, so another user's account is only used when the current user can edit that user,
-	 * which is normally only administrators.
-	 *
-	 * @since 6.0.0
-	 *
-	 * @return int|WP_Error User ID, 0 if there is no user, or an error if the current user may not use that account.
-	 */
-	protected function compass_user() {
-		$current = get_current_user_id();
-		if ( $this->user instanceof WP_User ) {
-			$user_id = $this->user->ID;
-		} elseif ( is_numeric( $this->user ) && 0 < (int) $this->user ) {
-			$user_id = (int) $this->user;
-		} else {
-			$user_id = $current;
-		}
-		if ( ! $user_id ) {
-			return 0;
-		}
-		if ( $current !== $user_id && ! current_user_can( 'edit_user', $user_id ) ) {
-			return new WP_Error( 'compass_not_allowed', __( 'You cannot look up another user\'s location in Compass', 'simple-location' ), array( 'user' => $user_id ) );
-		}
-		return $user_id;
-	}
-
-	/**
-	 * Converts a time to UTC.
-	 *
-	 * @since 6.0.0
-	 *
-	 * @param DateTimeInterface|int|string $time A date and time, a Unix timestamp, or a string DateTime can parse.
-	 * @return DateTimeImmutable|WP_Error The time in UTC, or an error if it can't be parsed.
-	 */
-	protected function utc_time( $time ) {
-		try {
-			if ( $time instanceof DateTime ) {
-				$time = DateTimeImmutable::createFromMutable( $time );
-			} elseif ( is_int( $time ) ) {
-				$time = new DateTimeImmutable( '@' . $time );
-			} elseif ( is_string( $time ) ) {
-				$time = new DateTimeImmutable( $time );
-			}
-		} catch ( Exception $e ) {
-			return new WP_Error( 'invalid_time', __( 'Invalid time', 'simple-location' ), array( 'time' => $time ) );
-		}
-		if ( ! $time instanceof DateTimeImmutable ) {
-			return new WP_Error( 'invalid_time', __( 'Invalid time', 'simple-location' ), array( 'time' => $time ) );
-		}
-		return $time->setTimezone( new DateTimeZone( 'UTC' ) );
-	}
-
-	/**
 	 * Returns the user's track from Compass between two times.
 	 *
 	 * @since 4.1.12
+	 * @since 6.6.0 Encodes the token, and the URL has no trailing slash.
 	 *
 	 * @param DateTime|string $start Start time.
 	 * @param DateTime|string $end   End time.
@@ -138,28 +97,19 @@ class Location_Provider_Compass extends Location_Provider {
 		if ( is_string( $end ) ) {
 			$end = new DateTime( $end );
 		}
-		$user_id = $this->compass_user();
-		if ( ! $user_id || is_wp_error( $user_id ) ) {
-			return $user_id ? $user_id : null;
+		$account = $this->get_account();
+		if ( ! is_array( $account ) ) {
+			return $account;
 		}
-		$compass = get_user_meta( $user_id, 'compass_url', true );
-		if ( ! $compass ) {
-			return;
-		}
-		$api = get_user_meta( $user_id, 'compass_api', true );
-		if ( ! $api ) {
-			return;
-		}
-		$url = sprintf( '%1$s/api/query/', $compass );
 		$url = add_query_arg(
 			array(
-				'token'  => $api,
+				'token'  => rawurlencode( $account['key'] ),
 				'format' => 'linestring',
 				'start'  => $start->format( 'Y-m-d\TH:i:s' ),
 				'end'    => $end->format( 'Y-m-d\TH:i:s' ),
 				'tz'     => rawurlencode( wp_timezone_string() ),
 			),
-			$url
+			$account['url'] . '/api/query/'
 		);
 
 		$args = array(
@@ -222,6 +172,7 @@ class Location_Provider_Compass extends Location_Provider {
 	 *
 	 * @since 3.6.4
 	 * @since 6.1.0 Refuses local and private addresses, encodes the token, and leaves the URL out of errors.
+	 * @since 6.6.0 The account comes from Location History on the profile; the URL has no trailing slash.
 	 *
 	 * @param string|int|DateTime $time An ISO8601 time string, unix timestamp, or DateTime. Optional; defaults to the latest location.
 	 * @param array               $args Optional arguments to be passed.
@@ -230,19 +181,11 @@ class Location_Provider_Compass extends Location_Provider {
 	 */
 	public function retrieve( $time = null, $args = array() ) {
 		$this->reset();
-		$user_id = $this->compass_user();
-		if ( ! $user_id || is_wp_error( $user_id ) ) {
-			return $user_id ? $user_id : null;
+		$account = $this->get_account();
+		if ( ! is_array( $account ) ) {
+			return $account;
 		}
-		$compass = get_user_meta( $user_id, 'compass_url', true );
-		if ( ! $compass ) {
-			return null;
-		}
-		$api = get_user_meta( $user_id, 'compass_api', true );
-		if ( ! $api ) {
-			return null;
-		}
-		$url  = add_query_arg( 'token', rawurlencode( $api ), sprintf( '%1$s/api/last/', $compass ) );
+		$url  = add_query_arg( 'token', rawurlencode( $account['key'] ), $account['url'] . '/api/last/' );
 		$args = array(
 			'headers'             => array(
 				'Accept' => 'application/json',

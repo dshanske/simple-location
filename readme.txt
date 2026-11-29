@@ -187,7 +187,7 @@ Sign up with the service, create an API key, and enter it in the service's secti
 * [Xweather](https://www.xweather.com/) - a client ID and client secret. People who share their personal weather station with PWSWeather.com get a free contributor account. You can choose whether personal weather stations are used.
 * [Meteostat](https://dev.meteostat.net/) - historic weather, with an API key from RapidAPI.
 * Nominatim, Open-Meteo, MET Norway, Open Topo Data and the National Weather Service need no key. Nominatim's public server is for light use only; you can set your own, with the public one as a fallback. Open-Meteo is free for non-commercial use; commercial use needs a key. Open-Meteo and Open Topo Data can also use your own server.
-* The custom map provider, custom station provider and WeeWX use your own servers; see their questions below. Compass, Dawarich and GeoPulse find where you are; see "How do I use Dawarich or GeoPulse?"
+* The custom map provider, custom station provider and WeeWX use your own servers; see their questions below. Compass, Dawarich and GeoPulse find where you are; see "How do I use Compass, Dawarich or GeoPulse?"
 
 = How do I add support for location to a custom post type? =
 
@@ -408,10 +408,10 @@ There are REST API endpoints to retrieve the data so it can be used in the admin
 [Compass](https://github.com/aaronpk/Compass) is a GPS tracking server that stores data in flat files. The instructions for installation are available in the GitHub repository. GPS
 data can be sent to it from iOS or Android devices using various apps.
 
-= How do I use Dawarich or GeoPulse? =
+= How do I use Compass, Dawarich or GeoPulse? =
 
-[Dawarich](https://dawarich.app/) and [GeoPulse](https://github.com/tess1o/geopulse) are self-hosted location history services, which receive your location from apps such as OwnTracks or Overland.
-Choose one as the Location Provider in Settings, then each user enters their server's URL and API key on their profile. Dawarich's key is on its Account page. GeoPulse needs version 2.1.0 or later; create an API token with only the read scope.
+[Compass](https://github.com/aaronpk/Compass), [Dawarich](https://dawarich.app/) and [GeoPulse](https://github.com/tess1o/geopulse) are self-hosted location history services, which receive your location from apps such as OwnTracks or Overland.
+Choose one as the Location Provider in Settings, then each user enters their server's URL and API key under Location History on their profile. Compass's key is the read token in the database's settings. Dawarich's key is on its Account page. GeoPulse needs version 2.1.0 or later; create an API token with only the read scope.
 The key is never shown again after it is saved, and only the user, or someone who can edit them, can use their account.
 Your server must be reachable at a public address: WordPress refuses requests to local and private network addresses.
 
