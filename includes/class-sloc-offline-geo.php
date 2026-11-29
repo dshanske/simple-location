@@ -303,6 +303,36 @@ class Sloc_Offline_Geo {
 	}
 
 	/**
+	 * Returns the nearest place with a name within a distance, such as a neighbourhood an answer names.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $name      Name; matched as Geo_Provider::same_name() does, ignoring case and accents.
+	 * @param float  $latitude  Latitude.
+	 * @param float  $longitude Longitude.
+	 * @param int    $distance  Meters.
+	 * @param string $country   Optional. Two-letter country code the place must be in. Default any.
+	 * @return array|null Place, with its region; see place(). Or null if there is none by that name that close.
+	 */
+	public static function named_place( $name, $latitude, $longitude, $distance, $country = '' ) {
+		$name    = is_string( $name ) ? trim( $name ) : '';
+		$country = strtoupper( (string) $country );
+		if ( '' === $name || ! self::valid( $latitude, $longitude ) ) {
+			return null;
+		}
+		$found = null;
+		foreach ( self::places_near( $latitude, $longitude, $distance ) as $candidate ) {
+			if ( $candidate['distance'] > $distance || ( '' !== $country && $candidate['country'] !== $country ) || ! Geo_Provider::same_name( $candidate['name'], $name ) ) {
+				continue;
+			}
+			if ( ! $found || $candidate['distance'] < $found['distance'] ) {
+				$found = $candidate;
+			}
+		}
+		return $found ? self::with_region( $found ) : null;
+	}
+
+	/**
 	 * Returns the one-degree cell of a location in the places index.
 	 *
 	 * @since 6.5.0

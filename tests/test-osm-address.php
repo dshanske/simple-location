@@ -502,4 +502,52 @@ class OsmAddressTest extends WP_UnitTestCase {
 		$this->assertSame( 'Philadelphia', $addr['locality'] );
 		$this->assertArrayNotHasKey( 'street', $addr );
 	}
+
+	/**
+	 * A suburb the place data puts nearby in another state isn't the neighbourhood; one it doesn't have is kept (#890).
+	 */
+	public function test_suburb_in_other_state() {
+		$parse  = function ( $latitude, $longitude, $address ) {
+			$provider = new Geo_Provider_Nominatim(
+				array(
+					'latitude'  => $latitude,
+					'longitude' => $longitude,
+				)
+			);
+			$method   = new ReflectionMethod( $provider, 'osm_address' );
+			if ( PHP_VERSION_ID < 80100 ) {
+				$method->setAccessible( true );
+			}
+			return $method->invoke( $provider, array( 'address' => $address ) );
+		};
+		$answer = array(
+			'house_number' => '10',
+			'road'         => 'Main Street',
+			'suburb'       => 'White Horse',
+			'city'         => 'Yardley',
+			'county'       => 'Bucks County',
+			'state'        => 'Pennsylvania',
+			'country_code' => 'us',
+		);
+		// Yardley, Pennsylvania; White Horse is in New Jersey.
+		$addr = $parse( 40.2400376, -74.8282813, $answer );
+		$this->assertSame( 'Yardley', $addr['locality'] );
+		$this->assertArrayNotHasKey( 'extended-address', $addr );
+
+		// Ewing, New Jersey: White Horse is in the same state, so it is kept.
+		$answer['city']  = 'Ewing Township';
+		$answer['state'] = 'New Jersey';
+		$this->assertSame( 'White Horse', $parse( 40.2696463, -74.8396187, $answer )['extended-address'] );
+
+		// A neighbourhood the place data doesn't have is kept.
+		$answer['suburb'] = 'Spring Valley';
+		$answer['state']  = 'Pennsylvania';
+		$this->assertSame( 'Spring Valley', $parse( 40.2400376, -74.8282813, $answer )['extended-address'] );
+
+		$place = Sloc_Offline_Geo::named_place( 'white horse', 40.2400376, -74.8282813, 25000, 'US' );
+		$this->assertSame( 'New Jersey', $place['region'] );
+		$this->assertNull( Sloc_Offline_Geo::named_place( 'White Horse', 40.2400376, -74.8282813, 1000 ), 'Not that close.' );
+		$this->assertNull( Sloc_Offline_Geo::named_place( 'White Horse', 40.2400376, -74.8282813, 25000, 'CA' ) );
+		$this->assertNull( Sloc_Offline_Geo::named_place( '', 40.2400376, -74.8282813, 25000 ) );
+	}
 }
