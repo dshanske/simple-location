@@ -303,6 +303,25 @@ class Sloc_Offline_Geo {
 	}
 
 	/**
+	 * Returns a place name as the place names files key it: lowercase, with dashes, the Hebrew maqaf and runs of spaces
+	 * as one space, so "תל־אביב–יפו" and "תל אביב-יפו" match.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $name Name.
+	 * @return string Key.
+	 */
+	public static function name_key( $name ) {
+		$name = trim( (string) $name );
+		if ( class_exists( 'Normalizer' ) ) {
+			$normal = Normalizer::normalize( $name, Normalizer::FORM_C );
+			$name   = is_string( $normal ) ? $normal : $name;
+		}
+		$name = mb_strtolower( $name, 'UTF-8' );
+		return trim( (string) preg_replace( '/[\s\x{05BE}\x{2010}-\x{2015}\-]+/u', ' ', $name ) );
+	}
+
+	/**
 	 * Returns the one-degree cell of a location in the places index.
 	 *
 	 * @since 6.5.0

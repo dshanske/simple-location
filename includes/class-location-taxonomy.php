@@ -745,6 +745,8 @@ final class Location_Taxonomy {
 	/**
 	 * Return the term_id for the locality if it exists.
 	 *
+	 * @since 6.6.0 Also matches the locality's local name, under 'local'.
+	 *
 	 * @param array $addr Array of Address Properties.
 	 * @return int|false Term ID or false if not found.
 	 */
@@ -757,10 +759,13 @@ final class Location_Taxonomy {
 			return false;
 		}
 
+		// A locality named in the site's language also matches a location made from its local name, and the reverse.
+		$names = array_values( array_unique( array_filter( array( $addr['locality'], $addr['local']['locality'] ?? '' ), 'is_string' ) ) );
 		$args  = array(
 			array(
-				'key'   => 'locality',
-				'value' => $addr['locality'],
+				'key'     => 'locality',
+				'compare' => 'IN',
+				'value'   => $names,
 			),
 		);
 		$terms = get_terms(
@@ -983,6 +988,12 @@ final class Location_Taxonomy {
 		if ( is_array( $return ) ) {
 			$locality = $return['term_id'];
 			add_term_meta( $locality, 'locality', $addr['locality'] );
+			$local = $addr['local']['locality'] ?? '';
+			if ( is_string( $local ) && '' !== $local && $local !== $addr['locality'] ) {
+				// Matched by its local name too.
+				add_term_meta( $locality, 'locality', sanitize_text_field( $local ) );
+			}
+			self::add_local_name( $locality, $local, $addr['locality'] );
 			return $locality;
 		}
 		return false;

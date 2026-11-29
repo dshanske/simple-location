@@ -16,6 +16,9 @@
  *   ODbL), built into the timezone grid in data/geo/timezones.*. Needs the zip extension, and about 3 GB of memory.
  * - places: GeoNames places of at least 1000 people and first-level divisions (https://www.geonames.org/, CC BY 4.0),
  *   built into data/geo/places.csv, places.cells and regions.csv. Needs the zip extension.
+ * - placenames: GeoNames alternate names (https://www.geonames.org/, CC BY 4.0) of places of at least 5000 people,
+ *   built into data/names/places/en/{country}.json: the English names of places whose local names aren't in Latin
+ *   letters, keyed by the local name. Downloads about 200 MB. Needs the zip extension.
  * - addresses: OpenCage address-formatting (https://github.com/OpenCageData/address-formatting, MIT), its current
  *   commit, built into data/address-formats.json, which records the commit. Needs symfony/yaml (composer install).
  *   Also builds data/region-names.json from Wikidata (https://www.wikidata.org/, CC0): the names, in each country's
@@ -45,13 +48,14 @@ require dirname( __DIR__ ) . '/includes/class-sloc-address-format-builder.php';
 $sloc_data_dir = dirname( __DIR__ ) . '/data';
 
 $sloc_sources = array(
-	'meteostat' => 'https://data.meteostat.net/stations.db',
-	'airports'  => 'https://davidmegginson.github.io/ourairports-data/airports.csv',
-	'airlines'  => 'https://raw.githubusercontent.com/jpatokal/openflights/master/data/airlines.dat',
-	'countries' => 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson',
-	'timezones' => 'https://github.com/evansiroky/timezone-boundary-builder/releases/latest/download/timezones-with-oceans.geojson.zip',
-	'places'    => 'https://download.geonames.org/export/dump/cities1000.zip',
-	'addresses' => 'https://api.github.com/repos/OpenCageData/address-formatting/commits/master',
+	'meteostat'  => 'https://data.meteostat.net/stations.db',
+	'airports'   => 'https://davidmegginson.github.io/ourairports-data/airports.csv',
+	'airlines'   => 'https://raw.githubusercontent.com/jpatokal/openflights/master/data/airlines.dat',
+	'countries'  => 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson',
+	'timezones'  => 'https://github.com/evansiroky/timezone-boundary-builder/releases/latest/download/timezones-with-oceans.geojson.zip',
+	'places'     => 'https://download.geonames.org/export/dump/cities1000.zip',
+	'placenames' => 'https://download.geonames.org/export/dump/alternateNamesV2.zip',
+	'addresses'  => 'https://api.github.com/repos/OpenCageData/address-formatting/commits/master',
 );
 
 /**
@@ -63,6 +67,11 @@ const SLOC_ADDRESS_FORMATTING_FILE = 'https://raw.githubusercontent.com/OpenCage
  * GeoNames first-level divisions, downloaded with the places.
  */
 const SLOC_GEONAMES_ADMIN1 = 'https://download.geonames.org/export/dump/admin1CodesASCII.txt';
+
+/**
+ * GeoNames country information, with each country's languages, downloaded with the place names.
+ */
+const SLOC_GEONAMES_COUNTRY_INFO = 'https://download.geonames.org/export/dump/countryInfo.txt';
 
 /**
  * Indexes of the airport and airline files: index name => CSV file, column, whether it has a header row.
@@ -172,14 +181,15 @@ function sloc_url_path( $url ) {
 }
 
 /**
- * Extracts the one file in a zip archive with an extension.
+ * Extracts the one file in a zip archive with an extension, or the file with a name.
  *
  * @param string $zip       Archive.
  * @param string $extension File extension, such as .txt.
  * @param string $dir       Directory to extract to.
+ * @param string $file      Optional. Name of the file, for an archive with several. Default the first with the extension.
  * @return string Extracted file.
  */
-function sloc_unzip( $zip, $extension, $dir ) {
+function sloc_unzip( $zip, $extension, $dir, $file = '' ) {
 	$archive = new ZipArchive();
 	if ( true !== $archive->open( $zip ) ) {
 		fwrite( STDERR, "Could not open $zip\n" );
@@ -187,7 +197,7 @@ function sloc_unzip( $zip, $extension, $dir ) {
 	}
 	for ( $i = 0; $i < $archive->numFiles; $i++ ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- ZipArchive property.
 		$name = $archive->getNameIndex( $i );
-		if ( substr( $name, -strlen( $extension ) ) === $extension && false === strpos( $name, '/' ) ) {
+		if ( substr( $name, -strlen( $extension ) ) === $extension && false === strpos( $name, '/' ) && ( '' === $file || $file === $name ) ) {
 			$archive->extractTo( $dir, $name );
 			$archive->close();
 			return $dir . '/' . $name;
@@ -552,6 +562,19 @@ foreach ( $sloc_selected as $sloc_source ) {
 			fwrite( STDOUT, sprintf( "Built %s/geo/places.csv with %d places and regions.csv with %d regions\n", $sloc_data_dir, $sloc_counts['places'], $sloc_counts['regions'] ) );
 			unlink( $sloc_file );
 			unlink( $sloc_admin1 );
+			break;
+		case 'placenames':
+			$sloc_names  = sloc_unzip( $sloc_download, '.txt', $sloc_temp, 'alternateNamesV2.txt' );
+			$sloc_cities = $sloc_temp . '/cities1000.zip';
+			$sloc_info   = $sloc_temp . '/countryInfo.txt';
+			sloc_download( $sloc_sources['places'], $sloc_cities );
+			sloc_download( SLOC_GEONAMES_COUNTRY_INFO, $sloc_info );
+			$sloc_file   = sloc_unzip( $sloc_cities, '.txt', $sloc_temp );
+			$sloc_counts = Sloc_Geo_Data_Builder::build_place_names( $sloc_file, $sloc_names, $sloc_info, $sloc_data_dir . '/names/places/en' );
+			fwrite( STDOUT, sprintf( "Built %s/names/places/en with %d names of %d places, in %d countries\n", $sloc_data_dir, $sloc_counts['names'], $sloc_counts['places'], $sloc_counts['countries'] ) );
+			foreach ( array( $sloc_names, $sloc_cities, $sloc_info, $sloc_file ) as $sloc_used ) {
+				unlink( $sloc_used );
+			}
 			break;
 	}
 	unlink( $sloc_download );

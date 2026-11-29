@@ -231,6 +231,72 @@ class OfflineGeoTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The English names of places whose local names aren't in Latin letters, by country, without small places,
+	 * colloquial or historic names, Latin local names, or names two places translate differently (#869).
+	 */
+	public function test_build_place_names() {
+		$dir  = $this->temp_dir();
+		$city = function ( $id, $name, $country, $population, $feature = 'PPLA' ) {
+			return implode( "\t", array( $id, $name, $name, '', '42', '23', 'P', $feature, $country, '', '01', '', '', '', $population, '', '', '', 'UTC', '2026-01-01' ) );
+		};
+		$alt  = function ( $id, $language, $name, $preferred = '', $short = '', $colloquial = '', $historic = '' ) {
+			static $n = 0;
+			return implode( "\t", array( ++$n, $id, $language, $name, $preferred, $short, $colloquial, $historic, '', '' ) );
+		};
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		file_put_contents(
+			$dir . '/cities.txt',
+			implode(
+				"\n",
+				array(
+					$city( 1, 'Sofia', 'BG', 1200000 ),
+					$city( 2, 'Plovdiv', 'BG', 340000 ),
+					$city( 3, 'Tiny', 'BG', 100 ),
+					$city( 4, 'Alpha', 'BG', 9000 ),
+					$city( 5, 'Beta', 'BG', 9000 ),
+					$city( 6, 'Munchen', 'DE', 1500000 ),
+					$city( 7, 'Section', 'BG', 90000, 'PPLX' ),
+				)
+			) . "\n"
+		);
+		file_put_contents(
+			$dir . '/alternates.txt',
+			implode(
+				"\n",
+				array(
+					$alt( 1, 'bg', 'София' ),
+					$alt( 1, 'en', 'Sofiya', '', '1' ),
+					$alt( 1, 'en', 'Sofia', '1' ),
+					$alt( 1, 'bg', 'Средец', '', '', '', '1' ),
+					$alt( 2, 'bg', 'Пловдив' ),
+					$alt( 2, 'bg', 'Пловдивчо', '', '', '1' ),
+					$alt( 3, 'bg', 'Мъничко' ),
+					$alt( 4, 'bg', 'Село' ),
+					$alt( 5, 'bg', 'Село' ),
+					$alt( 6, 'de', 'München' ),
+					$alt( 7, 'bg', 'Квартал' ),
+				)
+			) . "\n"
+		);
+		file_put_contents( $dir . '/countryInfo.txt', "#ISO\tISO3\n" . implode( "\t", array( 'BG', 'BGR', '100', 'BU', 'Bulgaria', 'Sofia', '1', '1', 'EU', '.bg', 'BGN', 'Lev', '359', '', '', 'bg,tr-BG', '732800', '' ) ) . "\n" . implode( "\t", array( 'DE', 'DEU', '276', 'GM', 'Germany', 'Berlin', '1', '1', 'EU', '.de', 'EUR', 'Euro', '49', '', '', 'de', '2921044', '' ) ) . "\n" );
+		// phpcs:enable
+
+		$counts = Sloc_Geo_Data_Builder::build_place_names( $dir . '/cities.txt', $dir . '/alternates.txt', $dir . '/countryInfo.txt', $dir );
+		$this->assertSame( 2, $counts['names'] );
+		$this->assertSame( 1, $counts['countries'] );
+		$names = json_decode( file_get_contents( $dir . '/BG.json' ), true ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertSame(
+			array(
+				'пловдив' => 'Plovdiv',
+				'софия'   => 'Sofia',
+			),
+			$names,
+			'The preferred English name; no historic, colloquial, small, section or ambiguous names.'
+		);
+		$this->assertFileDoesNotExist( $dir . '/DE.json', 'Local names in Latin letters are left out.' );
+	}
+
+	/**
 	 * Countries come from borders, right on both sides of a border; at sea from a place within 15 km.
 	 */
 	public function test_country() {

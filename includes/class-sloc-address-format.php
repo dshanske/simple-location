@@ -43,6 +43,14 @@ class Sloc_Address_Format {
 	protected static $localized = array();
 
 	/**
+	 * Locality names by language and country, once read.
+	 *
+	 * @since 6.6.0
+	 * @var array
+	 */
+	protected static $place_names = array();
+
+	/**
 	 * Returns the path of the table.
 	 *
 	 * @since 6.5.0
@@ -263,6 +271,47 @@ class Sloc_Address_Format {
 			);
 		}
 		return self::$localized[ $language ];
+	}
+
+	/**
+	 * Returns the name in a language of a locality whose name isn't written in Latin letters, such as Sofia for София.
+	 *
+	 * The names come from data/names/places/{language}/{country}.json, built from GeoNames for places of at least 5000
+	 * people. Only English is bundled; see Sloc_Geo_Data_Builder::build_place_names().
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string $country_code Country code.
+	 * @param string $name         Locality, as a provider gave it.
+	 * @param string $language     Optional. Language code. Default the site's language.
+	 * @return string|null Name, or null if it isn't known or the name is in Latin letters.
+	 */
+	public static function locality_name( $country_code, $name, $language = '' ) {
+		$language = strtolower( '' === $language ? self::site_language() : (string) $language );
+		$country  = strtoupper( (string) $country_code );
+		if ( ! is_string( $name ) || '' === trim( $name ) || preg_match( '/\p{Latin}/u', $name ) || ! preg_match( '/^[a-z]{2,3}$/', $language ) || ! preg_match( '/^[A-Z]{2}$/', $country ) ) {
+			return null;
+		}
+		$key = $language . '/' . $country;
+		if ( ! isset( self::$place_names[ $key ] ) ) {
+			/** This filter is documented in includes/class-sloc-address-format.php */
+			$file                      = trailingslashit( (string) apply_filters( 'sloc_address_names_dir', plugin_dir_path( __DIR__ ) . 'data/names/' ) ) . 'places/' . $key . '.json';
+			$json                      = is_readable( $file ) ? json_decode( (string) file_get_contents( $file ), true ) : null; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local file.
+			self::$place_names[ $key ] = is_array( $json ) ? $json : array();
+		}
+		$found = self::$place_names[ $key ][ Sloc_Offline_Geo::name_key( $name ) ] ?? null;
+		/**
+		 * Filters the name in a language of a locality whose name isn't written in Latin letters.
+		 *
+		 * @since 6.6.0
+		 *
+		 * @param string|null $found        Name, or null if it isn't known.
+		 * @param string      $name         Locality, as a provider gave it.
+		 * @param string      $country_code Country code.
+		 * @param string      $language     Language code.
+		 */
+		$found = apply_filters( 'sloc_locality_name', is_string( $found ) && '' !== $found ? $found : null, $name, $country, $language );
+		return is_string( $found ) && '' !== $found ? $found : null;
 	}
 
 	/**

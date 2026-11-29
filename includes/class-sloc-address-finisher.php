@@ -84,10 +84,12 @@ class Sloc_Address_Finisher {
 	 * Finishes an address: the site's country, and names in the site's language with the provider's kept.
 	 *
 	 * When the country changes, its name follows, and a region code the new country doesn't have is dropped. Country
-	 * and region names the site's language has are used, and the ones the provider gave are kept under 'local'. The
-	 * display name is rebuilt when anything changed.
+	 * and region names the site's language has are used, and the ones the provider gave are kept under 'local'. So is a
+	 * locality not written in Latin letters, such as София, when the bundled place names have it in the site's
+	 * language. The display name is rebuilt when anything changed.
 	 *
 	 * @since 6.5.0
+	 * @since 6.6.0 Locality names in the site's language; see Sloc_Address_Format::locality_name().
 	 *
 	 * @param array|mixed $addr Microformats2 address properties.
 	 * @return array|mixed The address, or what was given if it isn't one.
@@ -129,6 +131,14 @@ class Sloc_Address_Finisher {
 			}
 			$addr['region'] = $region;
 			$changed        = true;
+		}
+		$locality = empty( $addr['locality'] ) ? null : Sloc_Address_Format::locality_name( $code, (string) $addr['locality'] );
+		if ( $locality && $addr['locality'] !== $locality ) {
+			if ( ! isset( $local['locality'] ) ) {
+				$local['locality'] = $addr['locality'];
+			}
+			$addr['locality'] = $locality;
+			$changed          = true;
 		}
 		if ( $local ) {
 			$addr['local'] = $local;
