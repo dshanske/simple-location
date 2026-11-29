@@ -334,14 +334,20 @@ trait Sloc_OSM_Address {
 	/**
 	 * Returns whether a suburb or city is an administrative district rather than a neighborhood or town, such as
 	 * "Manhattan Community Board 5", "Ward 3", Ireland's "Kenmare Municipal District", an Israeli regional council, South
-	 * Africa's "Kai !Garib Local Municipality", Kenya's "Kilimani ward" or India's "Bengaluru Central City Corporation".
+	 * Africa's "Kai !Garib Local Municipality", Kenya's "Kilimani ward", India's "Bengaluru Central City Corporation"
+	 * or an Irish electoral division, such as "Tallaght-Kiltipper DED 1986".
 	 *
 	 * @since 6.5.0
+	 * @since 6.6.0 Irish electoral divisions are districts.
 	 *
 	 * @param string $name Suburb or city.
 	 * @return bool Whether it is a district.
 	 */
 	public static function osm_is_district( $name ) {
+		// Ireland's District Electoral Divisions, mapped as administrative boundaries; DED in capitals only.
+		if ( preg_match( '/\sDED(\s+\d{4})?$|\bElectoral Division(\s+\d{4})?$/u', (string) $name ) ) {
+			return true;
+		}
 		return (bool) preg_match( '/(^|\s)(Community (Board|District)|Ward|District|Council District)\s+\d+[A-Z]?$|\b(Municipal|Metropolitan) District\b|\bRegional Council\b|^מועצה אזורית\s|\b(Local|District|Metropolitan) Municipality$|\bward$|\b(City|Municipal) Corporation$/iu', $name );
 	}
 

@@ -87,6 +87,45 @@ class OsmAddressTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Irish electoral divisions aren't neighbourhoods (#889).
+	 */
+	public function test_electoral_division() {
+		$this->assertTrue( Geo_Provider_Nominatim::osm_is_district( 'Tallaght-Kiltipper DED 1986' ) );
+		$this->assertTrue( Geo_Provider_Nominatim::osm_is_district( 'Templeogue-Osprey DED' ) );
+		$this->assertTrue( Geo_Provider_Nominatim::osm_is_district( 'Tallaght-Kiltipper Electoral Division' ) );
+		$this->assertFalse( Geo_Provider_Nominatim::osm_is_district( 'Dedham' ) );
+		$this->assertFalse( Geo_Provider_Nominatim::osm_is_district( 'Little Ded' ) );
+
+		// As Traccar Geocoder answers in Tallaght, from the electoral division's boundary.
+		$provider = new Geo_Provider_Nominatim(
+			array(
+				'latitude'  => 53.2859,
+				'longitude' => -6.3734,
+			)
+		);
+		$method   = new ReflectionMethod( $provider, 'osm_address' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$method->setAccessible( true );
+		}
+		$addr = $method->invoke(
+			$provider,
+			array(
+				'address' => array(
+					'house_number' => '12',
+					'road'         => 'Main Road',
+					'suburb'       => 'Tallaght-Kiltipper DED 1986',
+					'city'         => 'Tallaght',
+					'county'       => 'County Dublin',
+					'country'      => 'Ireland',
+					'country_code' => 'ie',
+				),
+			)
+		);
+		$this->assertSame( 'Tallaght', $addr['locality'] );
+		$this->assertArrayNotHasKey( 'extended-address', $addr );
+	}
+
+	/**
 	 * "Village of" style prefixes come off US names, through the address format table's rules.
 	 */
 	public function test_strip_prefix() {
