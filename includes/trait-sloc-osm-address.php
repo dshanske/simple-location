@@ -140,6 +140,7 @@ trait Sloc_OSM_Address {
 			$addr['region-code'] = $stand_in[1];
 		}
 
+		$suburb = $this->osm_suburb_in_region( $suburb, $address['state'] ?? '', $addr['country-code'] ?? '', $latitude, $longitude );
 		// A suburb names the part of the city, or stands in for a city the answer and the place data don't have.
 		if ( $suburb ) {
 			if ( empty( $addr['locality'] ) ) {
@@ -155,6 +156,34 @@ trait Sloc_OSM_Address {
 			$addr['country-name'] = self::country_name( $country_code );
 		}
 		return array_filter( $addr );
+	}
+
+	/**
+	 * Returns a suburb, unless the bundled place data puts a place by that name, nearby, in another state.
+	 *
+	 * Traccar Geocoder takes the nearest place node as the suburb when no boundary gives one, even across a state
+	 * line, such as "Washington Heights" in Manhattan for Teaneck, New Jersey. A suburb the place data doesn't have is
+	 * kept, since it can't be checked.
+	 *
+	 * @since 6.6.0
+	 *
+	 * @param string|null $suburb    Suburb.
+	 * @param string      $state     The answer's state, or other first-level division.
+	 * @param string      $country   Country code.
+	 * @param float       $latitude  Latitude.
+	 * @param float       $longitude Longitude.
+	 * @return string|null The suburb, or null.
+	 */
+	protected function osm_suburb_in_region( $suburb, $state, $country, $latitude, $longitude ) {
+		if ( empty( $suburb ) || '' === (string) $state || '' === (string) $country || ! class_exists( 'Sloc_Offline_Geo' ) ) {
+			return $suburb;
+		}
+		// Traccar Geocoder looks up to 20 km away.
+		$place = Sloc_Offline_Geo::named_place( $suburb, $latitude, $longitude, 25000, $country );
+		if ( $place && self::osm_other_region( (string) ( $place['region'] ?? '' ), (string) $state, $country ) ) {
+			return null;
+		}
+		return $suburb;
 	}
 
 	/**
