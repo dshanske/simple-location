@@ -610,6 +610,7 @@ class Sloc_Map_Cache {
 		$body = wp_remote_retrieve_body( $response );
 		$info = ( '' === $body || strlen( $body ) >= self::MAX_SIZE ) ? false : getimagesizefromstring( $body );
 		if ( 200 !== wp_remote_retrieve_response_code( $response ) || ! $info || ! isset( self::TYPES[ $info['mime'] ] ) ) {
+			self::log_failure( $map, self::failure_reason( $response, $body, $info ) );
 			return new WP_Error( 'sloc_map_fetch_failed', __( 'The map could not be loaded.', 'simple-location' ), array( 'status' => 502 ) );
 		}
 		$passthrough = (int) $map->get_passthrough_time( $response );
@@ -627,6 +628,55 @@ class Sloc_Map_Cache {
 			);
 		}
 		return self::store( $sig, self::TYPES[ $info['mime'] ], $body );
+	}
+
+	/**
+	 * Describes why a map image couldn't be used, for the error log.
+	 *
+	 * Visitors only see that the map could not be loaded, so the provider's own answer is kept for the site's owner:
+	 * the request's error, or the HTTP status with the map server's `X-Map-Error` header when it sends one.
+	 *
+	 * @since 6.6.1
+	 *
+	 * @param array|WP_Error $response Response from the provider.
+	 * @param string         $body     Response body.
+	 * @param array|false    $info     Image size information of the body, or false if it isn't an image.
+	 * @return string Reason, one line.
+	 */
+	protected static function failure_reason( $response, $body, $info ) {
+		if ( is_wp_error( $response ) ) {
+			return sprintf( 'request failed: %1$s (%2$s)', $response->get_error_message(), $response->get_error_code() );
+		}
+		$code  = (int) wp_remote_retrieve_response_code( $response );
+		$error = (string) wp_remote_retrieve_header( $response, 'x-map-error' );
+		if ( 200 !== $code ) {
+			$reason = sprintf( 'HTTP %d', $code );
+			return '' === $error ? $reason : $reason . ': ' . $error;
+		}
+		if ( strlen( $body ) >= self::MAX_SIZE ) {
+			return sprintf( 'the image is larger than %d bytes', self::MAX_SIZE );
+		}
+		if ( ! $info ) {
+			$type = (string) wp_remote_retrieve_header( $response, 'content-type' );
+			return sprintf( 'the response is not an image (content type %s)', '' === $type ? 'not given' : $type );
+		}
+		return sprintf( 'unsupported image type %s', $info['mime'] );
+	}
+
+	/**
+	 * Logs a map image that couldn't be fetched, with the provider and the reason.
+	 *
+	 * Neither the URL nor its parameters are logged, since they can hold the provider's key.
+	 *
+	 * @since 6.6.1
+	 *
+	 * @param Map_Provider $map    Map provider.
+	 * @param string       $reason Reason, from failure_reason().
+	 */
+	protected static function log_failure( $map, $reason ) {
+		// Strip line breaks and cap the length, since the reason can come from the provider.
+		$reason = substr( preg_replace( '/[\x00-\x1f\x7f]+/', ' ', $reason ), 0, 300 );
+		error_log( sprintf( 'Simple Location: the %1$s map could not be loaded: %2$s', $map->get_slug(), $reason ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Visitors only get a 502; the site's owner needs the provider's answer.
 	}
 
 	/**

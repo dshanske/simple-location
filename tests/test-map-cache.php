@@ -298,6 +298,46 @@ class MapCacheTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A map that can't be fetched logs the provider's answer, without the URL or key.
+	 */
+	public function test_failure_logged() {
+		$url = $this->image_urls( $this->geoapify()->get_the_static_map_html() )[0];
+		$log = wp_tempnam( 'sloc-log' );
+		$old = ini_set( 'error_log', $log ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+
+		$this->mock_geoapify(
+			array(
+				'code'    => 403,
+				'body'    => 'The signature is not valid',
+				'headers' => array(
+					'content-type' => 'text/plain',
+					'x-map-error'  => "The signature is not valid\nsecond line",
+				),
+			)
+		);
+		$this->request( $url );
+		$this->mock_geoapify(
+			array(
+				'body'    => '<html>Not an image</html>',
+				'headers' => array( 'content-type' => 'text/html' ),
+			)
+		);
+		$this->request( $url );
+		$this->mock_geoapify( new WP_Error( 'http_request_failed', 'cURL error 28' ) );
+		$this->request( $url );
+
+		ini_set( 'error_log', (string) $old ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		$lines = file( $log, FILE_IGNORE_NEW_LINES ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file
+		wp_delete_file( $log );
+
+		$this->assertCount( 3, $lines );
+		$this->assertStringContainsString( 'Simple Location: the geoapify map could not be loaded: HTTP 403: The signature is not valid second line', $lines[0] );
+		$this->assertStringContainsString( 'the response is not an image (content type text/html)', $lines[1] );
+		$this->assertStringContainsString( 'request failed: cURL error 28 (http_request_failed)', $lines[2] );
+		$this->assertStringNotContainsString( 'apiKey', implode( "\n", $lines ) );
+	}
+
+	/**
 	 * Without an API key there is no map to serve.
 	 */
 	public function test_missing_key() {
