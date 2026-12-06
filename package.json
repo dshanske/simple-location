@@ -9,6 +9,6 @@
     "url": "https://github.com/dshanske/simple-location/issues"
   },
   "devDependencies": {
-    "@wordpress/eslint-plugin": "^9.3.0"
+    "@wordpress/eslint-plugin": "^29.0.0"
   }
 }
